@@ -38,6 +38,7 @@ class Settings:
 
     @staticmethod
     def from_env() -> Settings:
+        load_env_file()  # bridge/.env (launchd/systemd geven geen env-variabelen mee)
         secret = os.environ.get("BRIDGE_SECRET", "")
         mock = os.environ.get("BRIDGE_MOCK", "").lower() in {"1", "true", "yes"}
         if len(secret) < 24:

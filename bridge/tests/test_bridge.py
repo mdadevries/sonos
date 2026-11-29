@@ -313,3 +313,13 @@ def test_env_file(tmp_path, monkeypatch):
     assert os.environ["BRIDGE_TEST_A"] == "een"
     assert os.environ["BRIDGE_TEST_B"] == "twee"
     assert os.environ["BRIDGE_TEST_C"] == "bestaat-al"
+
+
+def test_from_env_reads_env_file_in_working_dir(tmp_path, monkeypatch):
+    (tmp_path / ".env").write_text("BRIDGE_SECRET=" + "z" * 64 + "\nSONOS_IPS=10.0.0.5\n")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("BRIDGE_SECRET", raising=False)
+    monkeypatch.delenv("SONOS_IPS", raising=False)
+    s = Settings.from_env()
+    assert s.secret == "z" * 64
+    assert s.fallback_ips == ["10.0.0.5"]
