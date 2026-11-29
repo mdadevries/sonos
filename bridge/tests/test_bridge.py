@@ -323,3 +323,52 @@ def test_from_env_reads_env_file_in_working_dir(tmp_path, monkeypatch):
     s = Settings.from_env()
     assert s.secret == "z" * 64
     assert s.fallback_ips == ["10.0.0.5"]
+
+
+# ---------------------------------------------------------------- S1 + S2 op hetzelfde wifi
+def _mixed():
+    from app.fake import FakeSpeaker
+
+    hh = demo_household()  # Woonkamer, Keuken, Zolder op S2
+    hh.add(FakeSpeaker("RINCON_BINNEN01400", "Binnen Rechts", "192.168.1.30", household="HH_S1", version="57.19-41110"))
+    return hh
+
+
+def test_expand_households_finds_s1_and_s2():
+    from app.backend import expand_households
+
+    hh = _mixed()
+    s2_seed = hh.speakers[WK]
+    s1_seed = hh.speakers["RINCON_BINNEN01400"]
+    uids = {z.uid for z in expand_households([s2_seed, hh.speakers[KK], s1_seed])}
+    assert uids == {WK, KK, ZL, "RINCON_BINNEN01400"}
+    # alleen een S2-speaker gevonden: dan alleen S2 (vroeger het enige gedrag)
+    assert "RINCON_BINNEN01400" not in {z.uid for z in expand_households([s2_seed])}
+
+
+def test_state_marks_system_and_blocks_cross_grouping():
+    service = SonosService(FakeBackend(_mixed()), cache_seconds=0)
+    client = TestClient(
+        create_app(Settings(secret=SECRET, rate_per_minute=1000), service), raise_server_exceptions=False
+    )
+    speakers = {s["name"]: s for s in client.get("/state", headers=H).json()["speakers"]}
+    assert speakers["Binnen Rechts"]["system"] == "S1"
+    assert speakers["Woonkamer"]["system"] == "S2"
+    assert speakers["Binnen Rechts"]["household"] != speakers["Woonkamer"]["household"]
+
+    r = client.post("/speakers/RINCON_BINNEN01400/join", json={"targetId": WK}, headers=H)
+    assert r.status_code == 400 and "S1 en S2" in r.json()["error"]
+
+    client.post("/groups/all", json={"coordinatorId": WK}, headers=H)
+    groups = client.get("/state", headers=H).json()["groups"]
+    assert len(groups) == 2  # S2 samen, S1 los
+    assert {len(g["memberIds"]) for g in groups} == {3, 1}
+
+
+def test_system_from_version():
+    from app.topology import system_from_version
+
+    assert system_from_version("57.19-41110") == "S1"
+    assert system_from_version("85.0-64110") == "S2"
+    assert system_from_version(None) is None
+    assert system_from_version("onzin") is None

@@ -150,6 +150,7 @@ export class SonosCloud {
 
   async state(): Promise<BridgeState> {
     const all = await this.groups();
+    const household = this.householdId;
     const names = new Map(all.players.map((p) => [p.id, p.name]));
     const playerGroup = new Map<string, CloudGroup>();
     for (const g of all.groups) for (const pid of g.playerIds) playerGroup.set(pid, g);
@@ -186,6 +187,8 @@ export class SonosCloud {
           groupId: g?.coordinatorId ?? p.id,
           isCoordinator: g?.coordinatorId === p.id,
           pair: bonded.length === 1 ? { role: "L" as const, partnerId: bonded[0] } : null,
+          household,
+          system: null,
         };
       })
       .sort((a, b) => a.name.localeCompare(b.name));

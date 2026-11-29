@@ -12,6 +12,9 @@ export type Speaker = {
   groupId: string;
   isCoordinator: boolean;
   pair: PairInfo;
+  /** Sonos-huishouden: S1 en S2 zijn aparte huishoudens en kunnen niet samen groeperen */
+  household?: string | null;
+  system?: "S1" | "S2" | null;
 };
 
 export type PlaybackState = "playing" | "paused" | "stopped" | "loading";

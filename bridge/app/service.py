@@ -18,6 +18,7 @@ from .topology import (
     parse_pairs,
     play_mode_to_flags,
     spotify_uri_from_sonos,
+    system_from_version,
     tunein_uri,
 )
 
@@ -57,7 +58,7 @@ class SonosService:
         self.cache_seconds = cache_seconds
         self.discovery_interval = discovery_interval
         self._speakers: dict[str, Any] = {}
-        self._models: dict[str, str] = {}
+        self._info: dict[str, dict] = {}
         self._last_discovery = 0.0
         self._state: dict | None = None
         self._state_at = 0.0
@@ -110,13 +111,28 @@ class SonosService:
         s = self.speaker(group_id)
         return s.group.coordinator if s.group else s
 
-    def _model(self, s) -> str:
-        if s.uid not in self._models:
+    def _speaker_info(self, s) -> dict:
+        if s.uid not in self._info:
             try:
-                self._models[s.uid] = s.get_speaker_info().get("model_name", "Sonos")
+                raw = s.get_speaker_info()
             except Exception:  # noqa: BLE001
-                self._models[s.uid] = "Sonos"
-        return self._models[s.uid]
+                raw = {}
+            try:
+                household = s.household_id
+            except Exception:  # noqa: BLE001
+                household = None
+            self._info[s.uid] = {
+                "model": raw.get("model_name", "Sonos"),
+                "system": system_from_version(raw.get("software_version")),
+                "household": household,
+            }
+        return self._info[s.uid]
+
+    def _model(self, s) -> str:
+        return self._speaker_info(s)["model"]
+
+    def _household(self, s) -> str | None:
+        return self._speaker_info(s)["household"]
 
     # ------------------------------------------------------------------ status
     def state(self) -> dict:
@@ -128,10 +144,17 @@ class SonosService:
                 self._state = {"speakers": [], "groups": [], "updatedAt": time.time()}
                 self._state_at = time.monotonic()
                 return self._state
-            try:
-                pairs = parse_pairs(self.backend.zone_xml(visible[0]))
-            except Exception:  # noqa: BLE001
-                pairs = {}
+            pairs: dict = {}
+            seen_households: set = set()
+            for sp in visible:
+                hh = self._household(sp)
+                if hh in seen_households:
+                    continue
+                seen_households.add(hh)
+                try:
+                    pairs.update(parse_pairs(self.backend.zone_xml(sp)))
+                except Exception as exc:  # noqa: BLE001
+                    log.debug("Stereoparen ophalen mislukt: %s", exc)
 
             speakers = []
             groups: dict[str, dict] = {}
@@ -145,6 +168,8 @@ class SonosService:
                             "name": s.player_name,
                             "ip": s.ip_address,
                             "model": self._model(s),
+                            "household": self._household(s),
+                            "system": self._speaker_info(s)["system"],
                             "volume": s.volume,
                             "mute": s.mute,
                             "groupId": coord.uid,
@@ -267,6 +292,8 @@ class SonosService:
             raise BadRequest("Een speaker kan niet bij zichzelf")
         speaker = self.speaker(uid)
         target = self.coordinator(target_id)
+        if self._household(speaker) != self._household(target):
+            raise BadRequest("Speakers van verschillende Sonos-systemen (S1 en S2) kunnen niet samen spelen")
         speaker.join(target)
         self.invalidate()
 
@@ -279,7 +306,10 @@ class SonosService:
         if not visible:
             raise NotFound("Geen speakers gevonden")
         master = self.coordinator(coordinator_id) if coordinator_id else visible[0].group.coordinator
+        household = self._household(master)
         for s in visible:
+            if self._household(s) != household:
+                continue  # S1 en S2 kunnen niet in één groep
             if s.uid != master.uid and s.group.coordinator.uid != master.uid:
                 s.join(master)
         self.invalidate()

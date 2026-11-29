@@ -15,39 +15,58 @@ from soco.plugins.sharelink import ShareLinkPlugin
 log = logging.getLogger("bridge.backend")
 
 
+def expand_households(seeds: list) -> list:
+    """Vraag per Sonos-huishouden (S1, S2, ...) één keer alle zones op en voeg ze samen."""
+    zones: dict = {}
+    done: set = set()
+    for sp in seeds:
+        try:
+            household = sp.household_id
+        except Exception:  # noqa: BLE001
+            household = None
+        if household is not None and household in done:
+            continue
+        try:
+            members = list(sp.all_zones)
+            if household is not None:
+                done.add(household)
+        except Exception:  # noqa: BLE001
+            members = [sp]
+        for z in members:
+            zones.setdefault(z.uid, z)
+        zones.setdefault(sp.uid, sp)
+    return list(zones.values())
+
+
 class SoCoBackend:
     def __init__(self, fallback_ips: list[str]):
         self.fallback_ips = fallback_ips
 
     # ---------- discovery ----------
     def discover(self) -> list:
+        """Alle speakers op het netwerk, ook als S1 en S2 allebei aanwezig zijn."""
         seeds: list = []
         try:
-            found = soco.discover(timeout=3, include_invisible=True)
-            if found:
-                seeds = list(found)
+            seeds = list(soco.discover(timeout=3, include_invisible=True) or [])
         except Exception as exc:  # noqa: BLE001
             log.warning("Multicast-discovery mislukt: %s", exc)
-        if not seeds:
-            for ip in self.fallback_ips:
-                try:
-                    speaker = soco.SoCo(ip)
-                    _ = speaker.uid  # test of hij antwoordt
-                    seeds.append(speaker)
-                except Exception as exc:  # noqa: BLE001
-                    log.warning("Speaker %s reageert niet: %s", ip, exc)
+        # Vaste IP's altijd meenemen: zo vind je ook een speaker die niet op multicast reageert.
+        known = {getattr(sp, "ip_address", None) for sp in seeds}
+        for ip in self.fallback_ips:
+            if ip in known:
+                continue
+            try:
+                speaker = soco.SoCo(ip)
+                _ = speaker.uid  # test of hij antwoordt
+                seeds.append(speaker)
+            except Exception as exc:  # noqa: BLE001
+                log.warning("Speaker %s reageert niet: %s", ip, exc)
         if not seeds and not self.fallback_ips:
             try:
-                found = soco.discover(timeout=5, include_invisible=True, allow_network_scan=True)
-                seeds = list(found or [])
+                seeds = list(soco.discover(timeout=5, include_invisible=True, allow_network_scan=True) or [])
             except Exception as exc:  # noqa: BLE001
                 log.warning("Netwerkscan mislukt: %s", exc)
-        if not seeds:
-            return []
-        try:
-            return list(seeds[0].all_zones)
-        except Exception:  # noqa: BLE001
-            return seeds
+        return expand_households(seeds)
 
     def zone_xml(self, speaker) -> str:
         return speaker.zoneGroupTopology.GetZoneGroupState()["ZoneGroupState"]

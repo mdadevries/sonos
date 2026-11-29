@@ -9,6 +9,23 @@ import { useApp } from "./store";
 import { BridgeOffline, BridgeOnly, ModeNote } from "./Status";
 import { Button, Cover, Icon, IconButton, SectionTitle, Slider, Spinner } from "./ui";
 
+/** Laat "S1"/"S2" zien als er meer dan één Sonos-systeem in huis is. */
+function useSystemLabel() {
+  const { bridge } = useApp();
+  const speakers = bridge?.speakers ?? [];
+  const multiple = new Set(speakers.map((s) => s.household ?? "")).size > 1;
+  return (groupId: string) => {
+    if (!multiple) return null;
+    const sp = speakers.find((s) => s.id === groupId);
+    return sp?.system ?? null;
+  };
+}
+
+function SystemPill({ system }: { system: string | null }) {
+  if (!system) return null;
+  return <span className="ml-2 rounded-full bg-surface-2 px-1.5 py-0.5 align-middle text-[10px] font-semibold text-muted">{system}</span>;
+}
+
 function useBusy() {
   const [busy, setBusy] = useState<string | null>(null);
   const { run } = useApp();
@@ -55,6 +72,7 @@ function GroupCard({ group, speakers, others }: { group: Group; speakers: Speake
   const mute = ov(`grp:${group.id}:mute`, group.mute);
   const t = group.playback.track;
   const playing = group.playback.state === "playing";
+  const systemOf = useSystemLabel();
 
   return (
     <section className={`min-w-0 rounded-2xl border p-4 transition ${active ? "border-accent" : "border-line"}`} aria-label={`Kamer ${group.name}`}>
@@ -68,7 +86,10 @@ function GroupCard({ group, speakers, others }: { group: Group; speakers: Speake
       >
         <Cover src={t?.art} alt="" size={52} />
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-semibold">{group.name}</span>
+          <span className="block truncate font-semibold">
+            {group.name}
+            <SystemPill system={systemOf(group.coordinatorId)} />
+          </span>
           <span className="block truncate text-sm text-muted">
             {t ? `${playing ? "" : "Gepauzeerd · "}${t.title}${t.artist ? ` · ${t.artist}` : ""}` : "Er speelt niets"}
           </span>
@@ -179,7 +200,10 @@ function PairSection() {
               <span className="mb-1 block text-xs text-muted">Rechts</span>
               <select value={right} onChange={(e) => setRight(e.target.value)} className="min-h-11 w-full rounded-xl border border-line bg-bg px-3">
                 <option value="">Kies…</option>
-                {free.filter((s) => s.id !== left).map((s) => (
+                {free
+                  .filter((s) => s.id !== left)
+                  .filter((s) => !left || (s.household ?? null) === (speakers.find((x) => x.id === left)?.household ?? null))
+                  .map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name}
                   </option>
@@ -200,7 +224,7 @@ function PairSection() {
 }
 
 export function RoomsView() {
-  const { bridge, bridgeStatus, mode } = useApp();
+  const { bridge, bridgeStatus, mode, targetGroup } = useApp();
   const { busy, act } = useBusy();
   if (bridgeStatus === "offline") return <BridgeOffline />;
   if (!bridge) return <div className="flex justify-center py-16"><Spinner /></div>;
@@ -209,7 +233,9 @@ export function RoomsView() {
     <div>
       <ModeNote />
       <div className="mb-4 flex flex-wrap gap-2">
-        <Button icon="group" disabled={groups.length <= 1 || busy === "all"} onClick={() => act("all", () => bridgeApi.post("groups/all", {}), "Alles speelt samen")}>
+        <Button icon="group" disabled={groups.length <= 1 || busy === "all"} onClick={() =>
+            act("all", () => bridgeApi.post("groups/all", targetGroup ? { coordinatorId: targetGroup.id } : {}), "Alles speelt samen")
+          }>
           Alles samen
         </Button>
         <Button icon="unlink" disabled={groups.length === bridge.speakers.length || busy === "none"} onClick={() => act("none", () => bridgeApi.post("groups/none"), "Alle kamers los")}>
@@ -226,7 +252,15 @@ export function RoomsView() {
       )}
       <div className="grid gap-3 lg:grid-cols-2">
         {groups.map((g) => (
-          <GroupCard key={g.id} group={g} speakers={bridge.speakers} others={bridge.speakers.filter((s) => s.groupId !== g.id)} />
+          <GroupCard
+            key={g.id}
+            group={g}
+            speakers={bridge.speakers}
+            others={bridge.speakers.filter((s) => {
+              const coord = bridge.speakers.find((x) => x.id === g.coordinatorId);
+              return s.groupId !== g.id && (s.household ?? null) === (coord?.household ?? null);
+            })}
+          />
         ))}
       </div>
       {mode === "bridge" ? (
@@ -244,6 +278,7 @@ export function RoomsView() {
 /** Compacte kamerlijst voor de zijbalk op laptop. */
 export function RoomSidebar() {
   const { bridge, bridgeStatus, target, setTarget, targetGroup, ov, setGroupVolume } = useApp();
+  const systemOf = useSystemLabel();
   if (bridgeStatus === "offline") {
     return <p className="px-3 text-sm text-muted">Bridge offline: alleen Spotify werkt nu.</p>;
   }
@@ -257,7 +292,10 @@ export function RoomSidebar() {
           <li key={g.id} className={`rounded-xl px-3 py-2 ${active ? "bg-surface" : "hover:bg-surface"}`}>
             <button type="button" onClick={() => setTarget({ kind: "sonos", groupId: g.id })} className="flex w-full items-center gap-2 text-left">
               <span className={`h-2 w-2 shrink-0 rounded-full ${g.playback.state === "playing" ? "bg-accent" : "bg-surface-2"}`} aria-hidden="true" />
-              <span className={`min-w-0 flex-1 truncate text-sm font-medium ${active ? "text-accent" : ""}`}>{g.name}</span>
+              <span className={`min-w-0 flex-1 truncate text-sm font-medium ${active ? "text-accent" : ""}`}>
+                {g.name}
+                <SystemPill system={systemOf(g.coordinatorId)} />
+              </span>
             </button>
             <p className="truncate pl-4 text-xs text-muted">{g.playback.track?.title ?? "Stil"}</p>
             <div className="pl-3">

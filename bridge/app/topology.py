@@ -127,3 +127,13 @@ RECURRENCES = {"DAILY", "WEEKDAYS", "WEEKENDS", "ONCE"}
 
 def valid_recurrence(value: str) -> bool:
     return value in RECURRENCES or bool(re.fullmatch(r"ON_[0-6]{1,7}", value))
+
+
+def system_from_version(version: str | None) -> str | None:
+    """Sonos-firmware 57.x en lager = S1, 58.x en hoger = S2 (bv. '57.19-41110' -> 'S1')."""
+    if not version:
+        return None
+    match = re.match(r"(\d+)\.", version)
+    if not match:
+        return None
+    return "S2" if int(match.group(1)) >= 58 else "S1"

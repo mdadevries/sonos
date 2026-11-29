@@ -84,8 +84,10 @@ class FakeGroup:
 
 
 class FakeSpeaker:
-    def __init__(self, uid, name, ip, model="Play:5", soundbar=False):
+    def __init__(self, uid, name, ip, model="Play:5", soundbar=False, household="HH_S2", version="85.0-64110"):
         self.uid = uid
+        self.household_id = household
+        self.software_version = version
         self.player_name = name
         self.ip_address = ip
         self.model = model
@@ -121,6 +123,8 @@ class FakeSpeaker:
         return FakeGroup(self.household.speakers[self._coord_uid])
 
     def join(self, master):
+        if master.household_id != self.household_id:
+            raise RuntimeError("Ander huishouden")
         self._coord_uid = master.group.coordinator.uid
 
     def unjoin(self):
@@ -146,7 +150,11 @@ class FakeSpeaker:
 
     # --- info
     def get_speaker_info(self):
-        return {"model_name": self.model}
+        return {"model_name": self.model, "software_version": self.software_version}
+
+    @property
+    def all_zones(self):
+        return {z for z in self.household.speakers.values() if z.household_id == self.household_id}
 
     def get_current_transport_info(self):
         return {"current_transport_state": self.transport_state}
