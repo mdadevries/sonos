@@ -6,6 +6,7 @@ import { bridgeApi, spotifyApi } from "@/lib/client/api";
 import { artistNames, pickImage } from "@/lib/format";
 import type { QueueItem, SonosQueue, SpotifyTrack } from "@/lib/types";
 
+import { BridgeOnly } from "./Status";
 import { useApp } from "./store";
 import { Button, Cover, Empty, Icon, IconButton, Spinner } from "./ui";
 
@@ -171,7 +172,8 @@ function SpotifyQueueList() {
 }
 
 export function QueueView() {
-  const { targetGroup, target } = useApp();
+  const { targetGroup, target, mode } = useApp();
+  if (targetGroup && mode === "cloud") return <BridgeOnly what="De Sonos-wachtrij">{null}</BridgeOnly>;
   if (targetGroup) return <SonosQueueList groupId={targetGroup.id} />;
   if (target?.kind === "spotify") return <SpotifyQueueList />;
   return <Empty icon="queue" title="Kies eerst waar je afspeelt" />;

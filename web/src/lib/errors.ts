@@ -15,6 +15,8 @@ export const MESSAGES: Record<ErrorCode, string> = {
   bridge_error: "Sonos reageerde niet op de opdracht. Probeer het opnieuw.",
   spotify_error: "Spotify gaf een foutmelding. Probeer het opnieuw.",
   bad_request: "Dat ging niet goed. Probeer het opnieuw.",
+  needs_bridge: "Dit kan alleen als de bridge thuis aan staat (bijv. je MacBook). Via de Sonos-cloud gaat dit niet.",
+  sonos_not_connected: "De Sonos-cloud is nog niet gekoppeld. Ga naar Meer → Sonos koppelen.",
   not_allowed_now: "Spotify staat dit nu niet toe (bijvoorbeeld terugspoelen bij een advertentie of het begin van de lijst).",
 };
 

@@ -297,3 +297,19 @@ def test_art_proxy_blocks_foreign_hosts(env):
 def test_unknown_speaker_404(env):
     client, _ = env
     assert client.post("/speakers/RINCON_NOPE/volume", json={"volume": 3}, headers=H).status_code == 404
+
+
+def test_env_file(tmp_path, monkeypatch):
+    from app.config import load_env_file
+
+    f = tmp_path / ".env"
+    f.write_text("# uitleg\nBRIDGE_TEST_A=een\nBRIDGE_TEST_B='twee'\n\nBRIDGE_TEST_C=van-env\n")
+    monkeypatch.setenv("BRIDGE_TEST_C", "bestaat-al")
+    monkeypatch.delenv("BRIDGE_TEST_A", raising=False)
+    monkeypatch.delenv("BRIDGE_TEST_B", raising=False)
+    load_env_file(str(f))
+    import os
+
+    assert os.environ["BRIDGE_TEST_A"] == "een"
+    assert os.environ["BRIDGE_TEST_B"] == "twee"
+    assert os.environ["BRIDGE_TEST_C"] == "bestaat-al"

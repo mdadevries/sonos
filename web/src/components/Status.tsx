@@ -66,3 +66,29 @@ export function Toasts() {
     </div>
   );
 }
+
+/** Uitleg op plekken die alleen met de bridge werken. */
+export function BridgeOnly({ what, children }: { what: string; children: React.ReactNode }) {
+  const { mode } = useApp();
+  if (mode === "bridge") return <>{children}</>;
+  return (
+    <div className="flex items-start gap-3 rounded-2xl border border-line p-4 text-sm">
+      <Icon name="laptop" size={20} className="mt-0.5 shrink-0 text-muted" />
+      <p>
+        <span className="font-medium">Alleen met de bridge: {what.charAt(0).toLowerCase() + what.slice(1)}.</span>{" "}
+        <span className="text-muted">De app loopt nu via de Sonos-cloud. Staat je MacBook (of Pi) thuis aan, dan komt dit vanzelf terug.</span>
+      </p>
+    </div>
+  );
+}
+
+export function ModeNote() {
+  const { mode, bridgeStatus } = useApp();
+  if (mode !== "cloud" || bridgeStatus !== "online") return null;
+  return (
+    <p className="mb-4 flex items-center gap-2 rounded-2xl bg-surface px-4 py-3 text-sm text-muted">
+      <Icon name="info" size={18} className="shrink-0" />
+      Via de Sonos-cloud: kamers, volume en afspelen werken. Voor Spotify op Sonos, de wachtrij en EQ moet de bridge aan staan.
+    </p>
+  );
+}

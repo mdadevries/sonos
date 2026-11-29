@@ -60,6 +60,8 @@ export type BridgeState = {
   speakers: Speaker[];
   groups: Group[];
   updatedAt: number;
+  /** "bridge" = alles kan; "cloud" = via Sonos-cloud, zonder wachtrij/EQ/wekkers/Spotify-op-Sonos */
+  mode?: "bridge" | "cloud";
 };
 
 export type QueueItem = {
@@ -168,4 +170,6 @@ export type ErrorCode =
   | "bridge_error"
   | "spotify_error"
   | "bad_request"
-  | "not_allowed_now";
+  | "not_allowed_now"
+  | "needs_bridge"
+  | "sonos_not_connected";

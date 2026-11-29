@@ -7,6 +7,7 @@ import { artistNames, pickImage } from "@/lib/format";
 import type { Favorite, RadioStation, SpotifyAlbum, SpotifyArtist, SpotifyPlaylist, SpotifyTrack } from "@/lib/types";
 
 import { TrackRow, Tile } from "./Rows";
+import { BridgeOnly } from "./Status";
 import { Grid } from "./Search";
 import { useApp, type View } from "./store";
 import { Button, Cover, Empty, Icon, IconButton, Segmented, Spinner } from "./ui";
@@ -159,7 +160,7 @@ function Favorites() {
   if (loading && !data) return <Loading />;
   if (error) return <ErrorBox error={error} retry={reload} />;
   const items = data?.items ?? [];
-  if (!items.length) return <Empty icon="star" title="Geen Sonos-favorieten">Favorieten maak je (nog) in de S1-app. Ze verschijnen hier automatisch.</Empty>;
+  if (!items.length) return <Empty icon="star" title="Geen Sonos-favorieten">Favorieten maak je in de S1-app. Ze verschijnen hier automatisch. Tip: zet je favoriete Spotify-playlists erin, dan kun je ze ook zonder bridge op Sonos afspelen.</Empty>;
   return (
     <ul className="space-y-1">
       {items.map((f) => (
@@ -279,7 +280,9 @@ export function LibraryView() {
       )}
       {tab === "radio" && (
         <NeedsSonos>
-          <Radio />
+          <BridgeOnly what="Radio zoeken">
+            <Radio />
+          </BridgeOnly>
         </NeedsSonos>
       )}
     </div>

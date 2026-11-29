@@ -12,6 +12,19 @@ def _list(value: str | None) -> list[str]:
     return [v.strip() for v in value.split(",") if v.strip()]
 
 
+def load_env_file(path: str = ".env") -> None:
+    """Lees bridge/.env (nodig als de bridge via launchd/systemd start). Bestaande env wint."""
+    if not os.path.exists(path):
+        return
+    with open(path, encoding="utf-8") as fh:
+        for line in fh:
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
 @dataclass(frozen=True)
 class Settings:
     secret: str

@@ -64,6 +64,8 @@ type Ctx = {
   bridge: BridgeState | null;
   bridgeStatus: BridgeStatus;
   bridgeMessage: string | null;
+  /** "bridge" = alles kan, "cloud" = via Sonos-cloud (basis) */
+  mode: "bridge" | "cloud";
   refreshBridge: () => Promise<void>;
   playback: SpotifyPlayback;
   devices: SpotifyDevice[];
@@ -102,6 +104,7 @@ export function useApp(): Ctx {
 
 const TARGET_KEY = "sonos.target";
 const BRIDGE_POLL_MS = 2500;
+const CLOUD_POLL_MS = 4000;
 const BRIDGE_OFFLINE_POLL_MS = 15000;
 const SPOTIFY_POLL_MS = 3000;
 
@@ -184,10 +187,13 @@ export function AppProvider({ user, children }: { user: SessionUser; children: R
     }
   }, []);
 
+  const mode = bridge?.mode ?? "bridge";
   const bridgeStatusRef = useRef<BridgeStatus>("unknown");
+  const modeRef = useRef(mode);
   useEffect(() => {
     bridgeStatusRef.current = bridgeStatus;
-  }, [bridgeStatus]);
+    modeRef.current = mode;
+  }, [bridgeStatus, mode]);
 
   useEffect(() => {
     if (!visible) return;
@@ -196,7 +202,10 @@ export function AppProvider({ user, children }: { user: SessionUser; children: R
     const loop = async () => {
       await refreshBridge();
       if (stop) return;
-      timer = setTimeout(loop, bridgeStatusRef.current === "offline" ? BRIDGE_OFFLINE_POLL_MS : BRIDGE_POLL_MS);
+      timer = setTimeout(
+        loop,
+        bridgeStatusRef.current === "offline" ? BRIDGE_OFFLINE_POLL_MS : modeRef.current === "cloud" ? CLOUD_POLL_MS : BRIDGE_POLL_MS,
+      );
     };
     timer = setTimeout(loop, 0);
     return () => {
@@ -471,23 +480,29 @@ export function AppProvider({ user, children }: { user: SessionUser; children: R
 
   const play = useCallback(
     async (req: PlayRequest) => {
-      const mode = req.mode ?? "play";
-      const label = mode === "play" ? undefined : mode === "next" ? "Speelt hierna" : "Toegevoegd aan wachtrij";
+      const how = req.mode ?? "play";
+      const label = how === "play" ? undefined : how === "next" ? "Speelt hierna" : "Toegevoegd aan wachtrij";
+      if (targetGroup && mode === "cloud") {
+        toast(
+          "Spotify op Sonos kan alleen als de bridge (je MacBook) aan staat. Wel kan: een Sonos-favoriet kiezen in Bibliotheek, of in de Spotify-app zelf de kamer kiezen.",
+        );
+        return;
+      }
       if (targetGroup) {
         const gid = targetGroup.id;
-        if (mode === "play" && req.contextUri && req.offsetIndex != null) {
+        if (how === "play" && req.contextUri && req.offsetIndex != null) {
           await run(async () => {
             await bridgeApi.post(`groups/${gid}/spotify`, { uri: req.contextUri, mode: "play" });
             if (req.offsetIndex) await bridgeApi.post(`groups/${gid}/queue/play`, { index: req.offsetIndex });
           });
         } else {
-          await run(() => bridgeApi.post(`groups/${gid}/spotify`, { uri: req.uri, mode }), { success: label });
+          await run(() => bridgeApi.post(`groups/${gid}/spotify`, { uri: req.uri, mode: how }), { success: label });
         }
         return;
       }
       // Spotify Connect (telefoon, laptop, webplayer)
       const q = spotifyDeviceQuery();
-      if (mode !== "play") {
+      if (how !== "play") {
         if (!req.uri.startsWith("spotify:track:") && !req.uri.startsWith("spotify:episode:")) {
           toast("Via Spotify kun je alleen losse nummers aan de wachtrij toevoegen. Kies een Sonos-kamer voor albums en playlists.");
           return;
@@ -507,7 +522,7 @@ export function AppProvider({ user, children }: { user: SessionUser; children: R
       afterSpotify();
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [targetGroup, run, toast],
+    [targetGroup, run, toast, mode],
   );
 
   const value: Ctx = {
@@ -519,6 +534,7 @@ export function AppProvider({ user, children }: { user: SessionUser; children: R
     bridge,
     bridgeStatus,
     bridgeMessage,
+    mode,
     refreshBridge,
     playback,
     devices,

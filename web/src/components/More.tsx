@@ -7,7 +7,7 @@ import { formatRecurrence, formatSleep } from "@/lib/format";
 import type { Alarm, AlarmInput, Eq, Favorite } from "@/lib/types";
 
 import { useApp } from "./store";
-import { BridgeOffline } from "./Status";
+import { BridgeOffline, BridgeOnly } from "./Status";
 import { Button, Icon, IconButton, SectionTitle, Segmented, Sheet, Slider, Spinner, Toggle } from "./ui";
 
 // ---------------------------------------------------------------- slaaptimer
@@ -373,7 +373,7 @@ function S1Help() {
 }
 
 function Account() {
-  const { user, bridgeStatus, bridge, run } = useApp();
+  const { user, run } = useApp();
   return (
     <div className="space-y-3 rounded-2xl border border-line p-4 text-sm">
       <div className="flex items-center gap-3">
@@ -401,10 +401,42 @@ function Account() {
           Uitloggen
         </Button>
       </div>
-      <p className="flex items-center gap-2 text-muted">
-        <span className={`h-2 w-2 rounded-full ${bridgeStatus === "online" ? "bg-green-500" : "bg-danger"}`} aria-hidden="true" />
-        Bridge {bridgeStatus === "online" ? `online · ${bridge?.speakers.length ?? 0} speakers` : bridgeStatus === "offline" ? "offline" : "verbinden…"}
-      </p>
+
+    </div>
+  );
+}
+
+function Connection() {
+  const { mode, bridgeStatus } = useApp();
+  const [status, setStatus] = useState<{ configured: boolean; connected: boolean; bridgeConfigured: boolean } | null>(null);
+  useEffect(() => {
+    fetch("/api/sonos/status")
+      .then((r) => (r.ok ? r.json() : null))
+      .then(setStatus, () => setStatus(null));
+  }, []);
+  const row = (on: boolean, label: string, hint: string) => (
+    <li className="flex items-start gap-3">
+      <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${on ? "bg-green-500" : "bg-surface-2"}`} aria-hidden="true" />
+      <span>
+        <span className="font-medium">{label}</span> <span className="text-muted">{hint}</span>
+      </span>
+    </li>
+  );
+  return (
+    <div className="space-y-3 rounded-2xl border border-line p-4 text-sm">
+      <ul className="space-y-2">
+        {row(
+          bridgeStatus === "online" && mode === "bridge",
+          "Bridge thuis",
+          bridgeStatus === "online" && mode === "bridge" ? "aan: alle functies" : status?.bridgeConfigured ? "uit (MacBook dicht of weg?)" : "niet ingesteld",
+        )}
+        {row(!!status?.connected, "Sonos-cloud", status?.connected ? "gekoppeld: basis werkt altijd" : status?.configured ? "nog niet gekoppeld" : "niet ingesteld")}
+      </ul>
+      {status?.configured && (
+        <a href="/api/sonos/connect" className="inline-flex min-h-11 items-center gap-2 rounded-full bg-surface px-4 font-medium hover:bg-surface-2">
+          <Icon name="link" size={18} /> {status.connected ? "Sonos opnieuw koppelen" : "Sonos koppelen"}
+        </a>
+      )}
     </div>
   );
 }
@@ -417,15 +449,23 @@ export function MoreView() {
       {sonos ? (
         <>
           <SectionTitle>Slaaptimer</SectionTitle>
-          <SleepTimer />
+          <BridgeOnly what="De slaaptimer">
+            <SleepTimer />
+          </BridgeOnly>
           <SectionTitle>Wekkers</SectionTitle>
-          <Alarms />
+          <BridgeOnly what="Wekkers">
+            <Alarms />
+          </BridgeOnly>
           <SectionTitle>Geluid per speaker</SectionTitle>
-          <EqPanel />
+          <BridgeOnly what="Bas, hoog en loudness">
+            <EqPanel />
+          </BridgeOnly>
         </>
       ) : (
         <BridgeOffline />
       )}
+      <SectionTitle>Verbinding met de speakers</SectionTitle>
+      <Connection />
       <SectionTitle>Kan alleen in de S1-app</SectionTitle>
       <S1Help />
       <SectionTitle>Account</SectionTitle>

@@ -6,7 +6,7 @@ import { bridgeApi } from "@/lib/client/api";
 import type { Group, Speaker } from "@/lib/types";
 
 import { useApp } from "./store";
-import { BridgeOffline } from "./Status";
+import { BridgeOffline, BridgeOnly, ModeNote } from "./Status";
 import { Button, Cover, Icon, IconButton, SectionTitle, Slider, Spinner } from "./ui";
 
 function useBusy() {
@@ -57,7 +57,7 @@ function GroupCard({ group, speakers, others }: { group: Group; speakers: Speake
   const playing = group.playback.state === "playing";
 
   return (
-    <section className={`rounded-2xl border p-4 transition ${active ? "border-accent" : "border-line"}`} aria-label={`Kamer ${group.name}`}>
+    <section className={`min-w-0 rounded-2xl border p-4 transition ${active ? "border-accent" : "border-line"}`} aria-label={`Kamer ${group.name}`}>
       <button
         type="button"
         onClick={() => {
@@ -200,13 +200,14 @@ function PairSection() {
 }
 
 export function RoomsView() {
-  const { bridge, bridgeStatus } = useApp();
+  const { bridge, bridgeStatus, mode } = useApp();
   const { busy, act } = useBusy();
   if (bridgeStatus === "offline") return <BridgeOffline />;
   if (!bridge) return <div className="flex justify-center py-16"><Spinner /></div>;
   const groups = bridge.groups;
   return (
     <div>
+      <ModeNote />
       <div className="mb-4 flex flex-wrap gap-2">
         <Button icon="group" disabled={groups.length <= 1 || busy === "all"} onClick={() => act("all", () => bridgeApi.post("groups/all", {}), "Alles speelt samen")}>
           Alles samen
@@ -214,7 +215,7 @@ export function RoomsView() {
         <Button icon="unlink" disabled={groups.length === bridge.speakers.length || busy === "none"} onClick={() => act("none", () => bridgeApi.post("groups/none"), "Alle kamers los")}>
           Alles los
         </Button>
-        <Button variant="ghost" icon="refresh" disabled={busy === "scan"} onClick={() => act("scan", () => bridgeApi.post("rediscover"), "Speakers opnieuw gezocht")}>
+        <Button variant="ghost" icon="refresh" disabled={busy === "scan" || mode === "cloud"} onClick={() => act("scan", () => bridgeApi.post("rediscover"), "Speakers opnieuw gezocht")}>
           Opnieuw zoeken
         </Button>
       </div>
@@ -228,7 +229,14 @@ export function RoomsView() {
           <GroupCard key={g.id} group={g} speakers={bridge.speakers} others={bridge.speakers.filter((s) => s.groupId !== g.id)} />
         ))}
       </div>
-      <PairSection />
+      {mode === "bridge" ? (
+        <PairSection />
+      ) : (
+        <>
+          <SectionTitle>Stereopaar</SectionTitle>
+          <BridgeOnly what="Een stereopaar maken of opheffen">{null}</BridgeOnly>
+        </>
+      )}
     </div>
   );
 }
