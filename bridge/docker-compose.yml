@@ -1,0 +1,27 @@
+# Start met:  ./setup.sh   (of: docker compose up -d --build)
+# Draait automatisch opnieuw na een herstart van de Pi (restart: unless-stopped).
+services:
+  bridge:
+    build: .
+    image: sonos-bridge:local
+    container_name: sonos-bridge
+    restart: unless-stopped
+    # host-netwerk is nodig zodat de bridge de speakers kan vinden (SSDP/multicast)
+    network_mode: host
+    env_file: .env
+    environment:
+      BRIDGE_HOST: ${BRIDGE_HOST:-127.0.0.1}
+
+  # Alleen nodig als je Cloudflare Tunnel gebruikt i.p.v. Tailscale Funnel:
+  #   docker compose --profile cloudflare up -d
+  cloudflared:
+    profiles: ["cloudflare"]
+    image: cloudflare/cloudflared:latest
+    container_name: sonos-cloudflared
+    restart: unless-stopped
+    network_mode: host
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?zet CLOUDFLARE_TUNNEL_TOKEN in .env}
+    depends_on:
+      - bridge

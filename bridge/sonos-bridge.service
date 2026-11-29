@@ -1,0 +1,19 @@
+# Alternatief zonder Docker op een Raspberry Pi (Linux).
+# Installeren:
+#   sudo cp sonos-bridge.service /etc/systemd/system/
+#   sudo systemctl enable --now sonos-bridge
+# Pas User en WorkingDirectory aan als je repo ergens anders staat.
+[Unit]
+Description=Sonos bridge
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/Sonos/bridge
+ExecStart=/home/pi/Sonos/bridge/run-local.sh
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
