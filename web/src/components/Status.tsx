@@ -5,10 +5,11 @@ import { useState } from "react";
 import { useApp } from "./store";
 import { Button, Icon } from "./ui";
 
-export function BridgeBanner() {
-  const { bridgeStatus, bridgeMessage, refreshBridge } = useApp();
+export function BridgeBanner({ hideOn = [] }: { hideOn?: string[] }) {
+  const { bridgeStatus, bridgeMessage, refreshBridge, view } = useApp();
   const [hidden, setHidden] = useState(false);
-  if (bridgeStatus !== "offline" || hidden) return null;
+  // op pagina's die zelf al de offline-uitleg tonen is de banner dubbel
+  if (bridgeStatus !== "offline" || hidden || hideOn.includes(view.name)) return null;
   return (
     <div role="status" className="flex items-start gap-3 rounded-2xl bg-accent-soft px-4 py-3 text-sm">
       <Icon name="wifi" size={20} className="mt-0.5 shrink-0 text-accent" />

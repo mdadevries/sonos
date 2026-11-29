@@ -179,7 +179,8 @@ export function AppProvider({ user, children }: { user: SessionUser; children: R
     } catch (e) {
       if (e instanceof ApiFail && e.status === 429) return; // even wachten, status blijft
       setBridgeStatus("offline");
-      setBridgeMessage(e instanceof Error ? e.message : String(e));
+      // technische details (bv. "Tunnel gaf HTTP 502") helpen bij debuggen
+      setBridgeMessage(e instanceof ApiFail ? (e.detail ?? null) : e instanceof Error ? e.message : String(e));
     }
   }, []);
 

@@ -111,7 +111,7 @@ function DesktopShell() {
         <main className="min-w-0 flex-1 overflow-y-auto">
           <div className="mx-auto max-w-6xl px-8 py-8">
             <div className="mb-4 empty:hidden">
-              <BridgeBanner />
+              <BridgeBanner hideOn={["rooms", "more"]} />
             </div>
             <Main desktop />
           </div>
@@ -144,7 +144,7 @@ function MobileShell() {
     <div className="min-h-dvh">
       <main className="px-4 pb-44 pt-5">
         <div className="mb-4 empty:hidden">
-          <BridgeBanner />
+          <BridgeBanner hideOn={["home", "rooms", "more"]} />
         </div>
         <Main desktop={false} />
       </main>
