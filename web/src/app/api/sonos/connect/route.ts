@@ -8,6 +8,11 @@ import { readSession } from "@/lib/server/session";
 
 /** Eenmalig: koppel het Sonos-account van het huis aan de app. */
 export async function GET(request: Request) {
+  // Zit je op een ander adres (bv. de link van één deploy)? Eerst naar het vaste adres,
+  // anders klopt de redirect-URI niet en raakt de login-cookie kwijt.
+  const canonical = new URL(appOrigin(request));
+  const sameHost = (request.headers.get("x-forwarded-host") ?? new URL(request.url).host) === canonical.host;
+  if (!sameHost) return redirect(`${canonical.origin}/api/sonos/connect`);
   const session = await readSession();
   if (!session) return redirect(`${appOrigin(request)}/login`);
   const cfg = sonosConfig();

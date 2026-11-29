@@ -1,10 +1,15 @@
 import { codeChallenge, randomString } from "@/lib/server/crypto";
 import { getEnv } from "@/lib/server/env";
-import { redirect, redirectUri } from "@/lib/server/origin";
+import { appOrigin, redirect, redirectUri } from "@/lib/server/origin";
 import { writeOAuthState } from "@/lib/server/session";
 import { SPOTIFY_SCOPES } from "@/lib/server/spotify";
 
 export async function GET(request: Request) {
+  // Zit je op een ander adres (bv. de link van één deploy)? Eerst naar het vaste adres,
+  // anders klopt de redirect-URI niet en raakt de login-cookie kwijt.
+  const canonical = new URL(appOrigin(request));
+  const sameHost = (request.headers.get("x-forwarded-host") ?? new URL(request.url).host) === canonical.host;
+  if (!sameHost) return redirect(`${canonical.origin}/api/auth/login`);
   const env = getEnv();
   const verifier = randomString(48);
   const state = randomString(16);

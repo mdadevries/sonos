@@ -6,6 +6,10 @@ import { getEnv } from "./env";
 export function appOrigin(request: Request): string {
   const env = getEnv();
   if (env.appUrl) return env.appUrl;
+  // Op Vercel altijd het vaste productie-adres (bv. sonos-six.vercel.app), niet de link van één deploy:
+  // Spotify en Sonos accepteren alleen de redirect-URI die je bij hen hebt opgegeven.
+  const prod = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  if (prod && process.env.VERCEL_ENV === "production") return `https://${prod}`;
   const url = new URL(request.url);
   const host = request.headers.get("x-forwarded-host") ?? url.host;
   const proto = request.headers.get("x-forwarded-proto") ?? url.protocol.replace(":", "");
