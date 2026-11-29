@@ -340,6 +340,7 @@ class FakeBackend:
         alarm.volume = data["volume"]
         alarm.include_linked_zones = data["includeGrouped"]
         alarm.program_uri = data.get("programUri")
+        alarm.program_metadata = data.get("programMetadata", "")
         if existing is None:
             self.household.alarms.append(alarm)
         return alarm

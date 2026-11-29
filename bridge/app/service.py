@@ -519,7 +519,15 @@ class SonosService:
     def save_alarm(self, data: dict, alarm_id: str | None = None) -> dict:
         zone = self.speaker(data["speakerId"])
         existing = self._find_alarm(alarm_id) if alarm_id else None
-        alarm = self.backend.save_alarm(zone, self._alarm_program(data), existing)
+        if existing is not None and data.get("keepProgram"):
+            program = {
+                **data,
+                "programUri": existing.program_uri,
+                "programMetadata": getattr(existing, "program_metadata", ""),
+            }
+        else:
+            program = self._alarm_program(data)
+        alarm = self.backend.save_alarm(zone, program, existing)
         return self._alarm_dict(alarm)
 
     def delete_alarm(self, alarm_id: str) -> None:

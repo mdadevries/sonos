@@ -1,0 +1,67 @@
+"use client";
+
+import { useState } from "react";
+
+import { useApp } from "./store";
+import { Button, Icon } from "./ui";
+
+export function BridgeBanner() {
+  const { bridgeStatus, bridgeMessage, refreshBridge } = useApp();
+  const [hidden, setHidden] = useState(false);
+  if (bridgeStatus !== "offline" || hidden) return null;
+  return (
+    <div role="status" className="flex items-start gap-3 rounded-2xl bg-accent-soft px-4 py-3 text-sm">
+      <Icon name="wifi" size={20} className="mt-0.5 shrink-0 text-accent" />
+      <p className="flex-1">
+        <span className="font-medium">Sonos-bridge offline.</span> Spotify werkt nog. Groepen en volume per speaker zijn tijdelijk niet beschikbaar.
+        {bridgeMessage && <span className="mt-0.5 block text-xs text-muted">{bridgeMessage}</span>}
+      </p>
+      <button type="button" onClick={() => void refreshBridge()} className="min-h-9 shrink-0 rounded-full px-3 text-xs font-medium hover:bg-bg/50">
+        Opnieuw
+      </button>
+      <button type="button" aria-label="Verbergen" onClick={() => setHidden(true)} className="min-h-9 min-w-9 shrink-0 rounded-full hover:bg-bg/50">
+        <Icon name="close" size={16} className="mx-auto" />
+      </button>
+    </div>
+  );
+}
+
+export function BridgeOffline() {
+  const { refreshBridge, bridgeMessage } = useApp();
+  return (
+    <div className="mx-auto max-w-md py-12 text-center">
+      <div className="mx-auto mb-4 w-fit rounded-full bg-surface p-4 text-muted">
+        <Icon name="wifi" size={28} />
+      </div>
+      <h2 className="font-semibold">De Sonos-bridge thuis is niet bereikbaar</h2>
+      <p className="mt-2 text-sm text-muted">
+        Spotify werkt nog (zoeken, afspelen op je telefoon of laptop). Kamers, groepen en volume per speaker komen terug zodra de bridge weer online is.
+      </p>
+      {bridgeMessage && <p className="mt-3 rounded-xl bg-surface px-3 py-2 text-left font-mono text-xs text-muted">{bridgeMessage}</p>}
+      <p className="mt-3 text-xs text-muted">Check thuis: staat de Pi/laptop aan? Draait de tunnel? (README → Debuggen)</p>
+      <Button className="mt-5" icon="refresh" onClick={() => void refreshBridge()}>
+        Opnieuw proberen
+      </Button>
+    </div>
+  );
+}
+
+export function Toasts() {
+  const { toasts, dismissToast } = useApp();
+  return (
+    <div aria-live="polite" className="pointer-events-none fixed inset-x-0 top-3 z-[60] flex flex-col items-center gap-2 px-3">
+      {toasts.map((t) => (
+        <div
+          key={t.id}
+          className={`pointer-events-auto flex w-full max-w-md items-start gap-3 rounded-2xl px-4 py-3 text-sm shadow-lg ${t.kind === "error" ? "bg-fg text-bg" : "bg-surface text-fg"}`}
+        >
+          <Icon name={t.kind === "error" ? "info" : "check"} size={18} className="mt-0.5 shrink-0" />
+          <p className="flex-1">{t.message}</p>
+          <button type="button" aria-label="Sluiten" onClick={() => dismissToast(t.id)} className="-m-1 p-1 opacity-70 hover:opacity-100">
+            <Icon name="close" size={16} />
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}

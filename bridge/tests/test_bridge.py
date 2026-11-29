@@ -277,6 +277,10 @@ def test_alarms(env):
     assert created["time"] == "07:30" and created["sound"] == "chime"
     upd = client.put(f"/alarms/{created['id']}", json={**body, "time": "08:00", "favoriteId": "0"}, headers=H).json()
     assert upd["time"] == "08:00" and upd["sound"] == "favorite"
+    kept = client.put(
+        f"/alarms/{created['id']}", json={**body, "enabled": False, "keepProgram": True}, headers=H
+    ).json()
+    assert kept["sound"] == "favorite" and kept["enabled"] is False
     assert len(client.get("/alarms", headers=H).json()["items"]) == 1
     assert client.post("/alarms", json={**body, "time": "25:00"}, headers=H).status_code == 422
     assert client.post("/alarms", json={**body, "recurrence": "SOMS"}, headers=H).status_code == 422

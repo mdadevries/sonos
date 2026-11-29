@@ -96,6 +96,7 @@ class AlarmBody(BaseModel):
     volume: int = Field(default=20, ge=0, le=100)
     includeGrouped: bool = False
     favoriteId: str | None = Field(default=None, max_length=16)
+    keepProgram: bool = False  # bestaand wekgeluid houden
 
     @field_validator("recurrence")
     @classmethod
