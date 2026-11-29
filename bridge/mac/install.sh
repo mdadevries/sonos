@@ -14,22 +14,30 @@ say() { printf "\n\033[1m%s\033[0m\n" "$*"; }
 # 1. Python 3.10+ (macOS heeft standaard 3.9; dan gebruiken we uv, dat Python zelf regelt)
 say "1/4  Python klaarzetten"
 cd "$BRIDGE_DIR"
+export PATH="$HOME/.local/bin:$PATH"   # waar uv zichzelf installeert
 PY=""
 for c in python3.13 python3.12 python3.11 python3.10 python3; do
   if command -v "$c" >/dev/null 2>&1 && "$c" -c 'import sys; sys.exit(0 if sys.version_info >= (3,10) else 1)' 2>/dev/null; then
     PY="$(command -v "$c")"; break
   fi
 done
-if [ -z "$PY" ]; then
+# Bestaat de omgeving al met een goede Python? Dan alleen bijwerken.
+if [ -x .venv/bin/python ] && .venv/bin/python -c 'import sys; sys.exit(0 if sys.version_info >= (3,10) else 1)' 2>/dev/null; then
+  if command -v uv >/dev/null 2>&1; then
+    uv pip install --python .venv/bin/python -q -r requirements.txt
+  else
+    .venv/bin/python -m pip install -q -r requirements.txt
+  fi
+elif [ -z "$PY" ]; then
   if ! command -v uv >/dev/null 2>&1; then
     echo "Geen Python 3.10+ gevonden, ik installeer uv (regelt Python voor je)..."
     curl -LsSf https://astral.sh/uv/install.sh | sh
     export PATH="$HOME/.local/bin:$PATH"
   fi
-  uv venv --python 3.12 .venv
+  uv venv --clear --python 3.12 .venv
   uv pip install --python .venv/bin/python -q -r requirements.txt
 else
-  [ -d .venv ] || "$PY" -m venv .venv
+  "$PY" -m venv --clear .venv
   .venv/bin/pip install -q --upgrade pip
   .venv/bin/pip install -q -r requirements.txt
 fi
