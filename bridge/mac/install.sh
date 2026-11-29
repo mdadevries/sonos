@@ -78,10 +78,24 @@ cat > "$PLIST" <<PLIST
 </dict>
 </plist>
 PLIST
-launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
-launchctl bootstrap "gui/$(id -u)" "$PLIST"
-sleep 3
-if curl -fsS "http://127.0.0.1:$PORT/health" >/dev/null; then
+DOMAIN="gui/$(id -u)"
+# Oude versie netjes stoppen en wachten tot macOS hem echt heeft losgelaten
+launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
+for _ in $(seq 1 20); do
+  launchctl print "$DOMAIN/$LABEL" >/dev/null 2>&1 || break
+  sleep 0.5
+done
+if ! launchctl bootstrap "$DOMAIN" "$PLIST" 2>/dev/null; then
+  sleep 3
+  launchctl bootstrap "$DOMAIN" "$PLIST" 2>/dev/null || launchctl load -w "$PLIST"
+fi
+launchctl kickstart -k "$DOMAIN/$LABEL" 2>/dev/null || true
+OK=0
+for _ in $(seq 1 15); do
+  if curl -fsS "http://127.0.0.1:$PORT/health" >/dev/null 2>&1; then OK=1; break; fi
+  sleep 1
+done
+if [ "$OK" = 1 ]; then
   echo "Bridge draait op http://127.0.0.1:$PORT"
 else
   echo "Bridge start niet. Kijk in: $LOG"
