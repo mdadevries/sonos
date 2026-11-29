@@ -12,7 +12,7 @@ import { RoomSidebar, RoomsView } from "./Rooms";
 import { SearchView } from "./Search";
 import { BridgeBanner, Toasts } from "./Status";
 import { AppProvider, useApp, type View } from "./store";
-import { Icon, type IconName, IconButton, SectionTitle } from "./ui";
+import { Ambient, Icon, type IconName, IconButton, SectionTitle } from "./ui";
 
 const DESKTOP = "(min-width: 1024px)";
 
@@ -123,7 +123,7 @@ function DesktopShell() {
 }
 
 function MobileShell() {
-  const { view, go } = useApp();
+  const { view, go, now } = useApp();
   const [expanded, setExpanded] = useState(false);
   const [showQueue, setShowQueue] = useState(false);
   useEffect(() => {
@@ -157,7 +157,8 @@ function MobileShell() {
         </nav>
       </div>
       {expanded && (
-        <div className="fixed inset-0 z-40 flex flex-col bg-bg" role="dialog" aria-modal="true" aria-label="Speler">
+        <div className="fixed inset-0 isolate z-40 flex flex-col bg-bg" role="dialog" aria-modal="true" aria-label="Speler">
+          <Ambient src={now?.art} className="inset-0 opacity-25 dark:opacity-30" />
           <div className="flex items-center justify-between px-2 pt-2">
             <IconButton icon="chevronDown" label="Speler sluiten" onClick={() => setExpanded(false)} />
             <div className="flex gap-1">

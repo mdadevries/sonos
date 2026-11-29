@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from .config import Settings
 from .security import AuthGuard, RateLimiter, client_ip, secret_ok
-from .service import BadRequest, NotFound, SonosService
+from .service import UPNP_NOT_NOW, BadRequest, NotFound, SonosService
 from .topology import valid_recurrence
 
 log = logging.getLogger("bridge")
@@ -55,6 +55,12 @@ class PlayModeBody(BaseModel):
 class SpotifyBody(BaseModel):
     uri: str = Field(min_length=10, max_length=200)
     mode: Literal["play", "queue", "next"] = "play"
+
+
+class TakeoverBody(BaseModel):
+    trackUri: str = Field(min_length=10, max_length=200)
+    contextUri: str | None = Field(default=None, max_length=200)
+    positionMs: int = Field(default=0, ge=0, le=24 * 3600 * 1000)
 
 
 class MoveBody(BaseModel):
@@ -168,6 +174,16 @@ def create_app(settings: Settings | None = None, service: SonosService | None = 
 
     @app.exception_handler(Exception)
     async def _err(_r, exc):
+        code = str(getattr(exc, "error_code", ""))
+        if code in UPNP_NOT_NOW:
+            log.info("Sonos weigerde opdracht (UPnP %s)", code)
+            return JSONResponse(
+                {
+                    "error": "Dat kan niet bij wat er nu speelt (bijv. radio, tv of Spotify Connect).",
+                    "detail": f"UPnP {code}",
+                },
+                status_code=400,
+            )
         log.exception("Fout bij Sonos-opdracht")
         name = type(exc).__name__
         msg = "Sonos weigerde de opdracht" if "UPnP" in name else "Sonos reageerde niet"
@@ -267,6 +283,10 @@ def create_app(settings: Settings | None = None, service: SonosService | None = 
     @app.post("/groups/{gid}/spotify")
     def group_spotify(gid: str, body: SpotifyBody):
         return service.play_spotify(gid, body.uri, body.mode)
+
+    @app.post("/groups/{gid}/takeover")
+    def group_takeover(gid: str, body: TakeoverBody):
+        return service.takeover(gid, body.contextUri, body.trackUri, body.positionMs)
 
     @app.post("/groups/{gid}/sleep")
     def group_sleep(gid: str, body: SleepBody):

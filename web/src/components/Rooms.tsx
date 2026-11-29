@@ -7,7 +7,7 @@ import type { Group, Speaker } from "@/lib/types";
 
 import { useApp } from "./store";
 import { BridgeOffline, BridgeOnly, ModeNote } from "./Status";
-import { Button, Cover, Icon, IconButton, SectionTitle, Slider, Spinner } from "./ui";
+import { Bars, Button, Cover, Icon, IconButton, SectionTitle, Slider, Spinner } from "./ui";
 
 /** Laat "S1"/"S2" zien als er meer dan één Sonos-systeem in huis is. */
 function useSystemLabel() {
@@ -86,7 +86,8 @@ function GroupCard({ group, speakers, others }: { group: Group; speakers: Speake
       >
         <Cover src={t?.art} alt="" size={52} />
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-semibold">
+          <span className="flex items-center gap-2 truncate font-semibold">
+            {playing && <Bars playing />}
             {group.name}
             <SystemPill system={systemOf(group.coordinatorId)} />
           </span>
@@ -128,17 +129,17 @@ function GroupCard({ group, speakers, others }: { group: Group; speakers: Speake
 
       {others.length > 0 && (
         <div className="mt-3">
-          <p className="mb-1 text-xs text-muted">Toevoegen</p>
-          <div className="flex flex-wrap gap-2">
+          <p className="mb-1.5 text-xs text-muted">Samen laten spelen met</p>
+          <div className="flex flex-wrap gap-1.5">
             {others.map((s) => (
               <button
                 key={s.id}
                 type="button"
                 disabled={busy === `join:${s.id}`}
                 onClick={() => act(`join:${s.id}`, () => bridgeApi.post(`speakers/${s.id}/join`, { targetId: group.id }))}
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-line px-3 text-sm hover:bg-surface disabled:opacity-50"
+                className="inline-flex min-h-9 items-center gap-1 rounded-full border border-line px-3 text-sm text-muted hover:bg-surface hover:text-fg disabled:opacity-50"
               >
-                {busy === `join:${s.id}` ? <Spinner className="h-4 w-4" /> : <Icon name="plus" size={16} />}
+                {busy === `join:${s.id}` ? <Spinner className="h-4 w-4" /> : <Icon name="plus" size={14} />}
                 {s.name}
               </button>
             ))}
@@ -291,7 +292,7 @@ export function RoomSidebar() {
         return (
           <li key={g.id} className={`rounded-xl px-3 py-2 ${active ? "bg-surface" : "hover:bg-surface"}`}>
             <button type="button" onClick={() => setTarget({ kind: "sonos", groupId: g.id })} className="flex w-full items-center gap-2 text-left">
-              <span className={`h-2 w-2 shrink-0 rounded-full ${g.playback.state === "playing" ? "bg-accent" : "bg-surface-2"}`} aria-hidden="true" />
+              <Bars playing={g.playback.state === "playing"} className="shrink-0" />
               <span className={`min-w-0 flex-1 truncate text-sm font-medium ${active ? "text-accent" : ""}`}>
                 {g.name}
                 <SystemPill system={systemOf(g.coordinatorId)} />

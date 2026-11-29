@@ -382,6 +382,17 @@ function route(s: Store, method: string, path: string, query: URLSearchParams, b
         }
         return { ok: true, uri };
       }
+      case "takeover": {
+        const track = String(body.trackUri ?? "");
+        if (!/^spotify:(track|episode):[A-Za-z0-9]+$/.test(track)) throw new MockError(400, "Ongeldig nummer");
+        const ctx = /^spotify:(album|playlist):[A-Za-z0-9]+$/.test(String(body.contextUri ?? "")) ? String(body.contextUri) : null;
+        p.radio = null;
+        p.queue = reindex(ctx ? [...DEMO_TRACKS.map((t) => ({ ...t, index: 0 }))] : [{ ...spotifyItem(track), index: 0 }]);
+        p.index = 0;
+        p.basePos = Number(body.positionMs ?? 0);
+        setPlaying(p, true);
+        return { ok: true, index: 0, context: ctx };
+      }
       case "sleep": {
         const minutes = body.minutes == null ? 0 : num(body.minutes, 0, 180);
         p.sleepUntil = minutes ? Date.now() + minutes * 60_000 : null;

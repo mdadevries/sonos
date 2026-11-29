@@ -154,6 +154,7 @@ export type SpotifyPlayback = {
   progress_ms: number | null;
   item: SpotifyTrack | null;
   currently_playing_type?: string;
+  context?: { uri: string; type?: string } | null;
 } | null;
 
 export type SessionUser = { id: string; name: string; image: string | null };

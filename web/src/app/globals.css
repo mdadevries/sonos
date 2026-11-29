@@ -112,6 +112,35 @@ input[type="range"].slider:disabled {
   cursor: default;
 }
 
+/* Speelt-indicator: drie balkjes */
+.bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12px;
+}
+.bars span {
+  width: 3px;
+  border-radius: 1px;
+  background: var(--accent);
+  animation: bar 1s ease-in-out infinite;
+}
+.bars span:nth-child(2) {
+  animation-delay: -0.35s;
+}
+.bars span:nth-child(3) {
+  animation-delay: -0.7s;
+}
+@keyframes bar {
+  0%,
+  100% {
+    height: 30%;
+  }
+  50% {
+    height: 100%;
+  }
+}
+
 .safe-bottom {
   padding-bottom: env(safe-area-inset-bottom);
 }

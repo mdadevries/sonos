@@ -10,7 +10,7 @@ import { TrackRow, Tile } from "./Rows";
 import { BridgeOnly } from "./Status";
 import { Grid } from "./Search";
 import { useApp, type View } from "./store";
-import { Button, Cover, Empty, Icon, IconButton, Segmented, Spinner } from "./ui";
+import { Ambient, Button, Cover, Empty, Icon, IconButton, Segmented, Spinner } from "./ui";
 
 type Tab = "playlists" | "recent" | "liked" | "favorites" | "radio";
 let lastTab: Tab = "playlists";
@@ -314,16 +314,31 @@ async function loadDetail(v: DetailView): Promise<DetailData> {
     };
   }
   if (v.kind === "playlist") {
-    const p = await spotifyApi.get<SpotifyPlaylist & { description?: string }>(`playlists/${v.id}?fields=id,name,uri,images,owner,description`);
-    let tracks: SpotifyTrack[] = [];
+    // 1) het volledige playlist-object (bevat soms al de nummers), 2) /items, 3) uitleg
+    type Entry = { item?: SpotifyTrack | null; track?: SpotifyTrack | null };
+    type Full = SpotifyPlaylist & { description?: string; items?: { items?: Entry[]; total?: number }; tracks?: { items?: Entry[]; total?: number } };
+    const toTracks = (entries?: Entry[]) => (entries ?? []).map((e) => e.item ?? e.track).filter((t): t is SpotifyTrack => !!t?.id);
+    const p = await spotifyApi.get<Full>(`playlists/${v.id}`);
+    let tracks = toTracks(p.items?.items ?? p.tracks?.items);
+    const total = p.items?.total ?? p.tracks?.total ?? 0;
     let note: string | null = null;
-    try {
-      const items = await spotifyApi.get<Paging<{ item?: SpotifyTrack; track?: SpotifyTrack }>>(`playlists/${v.id}/items?limit=100`);
-      tracks = items.items.map((i) => i.item ?? i.track).filter((t): t is SpotifyTrack => !!t && !!t.id);
-    } catch {
-      note = "Spotify laat de nummers alleen zien van playlists die je zelf hebt gemaakt of waaraan je meewerkt. Afspelen in z'n geheel werkt wel.";
+    if (!tracks.length && total !== 0) {
+      try {
+        const page = await spotifyApi.get<Paging<Entry>>(`playlists/${v.id}/items?limit=100`);
+        tracks = toTracks(page.items);
+      } catch {
+        note =
+          "Spotify toont de nummers alleen van playlists die je zelf maakte of waaraan je meewerkt. Afspelen werkt wel: zet hem op een Sonos-kamer, dan zie je de nummers in de wachtrij.";
+      }
     }
-    return { title: p.name, subtitle: p.owner?.display_name ?? "", image: pickImage(p.images, 300), tracks, albums: [], note };
+    return {
+      title: p.name,
+      subtitle: [p.owner?.display_name, total ? `${total} nummers` : null].filter(Boolean).join(" · "),
+      image: pickImage(p.images, 300),
+      tracks,
+      albums: [],
+      note,
+    };
   }
   const [artist, albums] = await Promise.all([
     spotifyApi.get<SpotifyArtist>(`artists/${v.id}`),
@@ -342,7 +357,8 @@ export function DetailPage({ view }: { view: DetailView }) {
       {error && <ErrorBox error={error} retry={reload} />}
       {data && (
         <>
-          <header className="mb-6 flex flex-col gap-5 sm:flex-row sm:items-end">
+          <header className="relative isolate mb-6 flex flex-col gap-5 sm:flex-row sm:items-end">
+            <Ambient src={data.image} className="-inset-x-8 -top-16 bottom-0 opacity-20 [mask-image:linear-gradient(to_bottom,black,transparent)]" />
             <div className="w-40 sm:w-48">
               <Cover src={data.image} alt="" size="full" rounded={view.kind === "artist" ? "rounded-full" : "rounded-2xl"} />
             </div>

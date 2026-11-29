@@ -372,3 +372,50 @@ def test_system_from_version():
     assert system_from_version("85.0-64110") == "S2"
     assert system_from_version(None) is None
     assert system_from_version("onzin") is None
+
+
+def test_takeover_from_spotify_connect(env):
+    client, backend = env
+    r = client.post(
+        f"/groups/{KK}/takeover",
+        json={
+            "contextUri": "spotify:playlist:37i9dQZF1DXcBWIGoYBM5M",
+            "trackUri": "spotify:track:AAAAAAAAAA",
+            "positionMs": 65000,
+        },
+        headers=H,
+    )
+    assert r.status_code == 200 and r.json()["context"] == "spotify:playlist:37i9dQZF1DXcBWIGoYBM5M"
+    kk = backend.household.speakers[KK]
+    assert backend.sharelinks[-1][1] == "spotify:playlist:37i9dQZF1DXcBWIGoYBM5M"
+    assert kk.transport_state == "PLAYING" and kk.position_ms == 65000
+    # zonder geldige context (bv. Liked Songs) alleen het nummer
+    r = client.post(
+        f"/groups/{KK}/takeover",
+        json={"contextUri": "spotify:user:max:collection", "trackUri": "spotify:track:BBBBBBBBBB"},
+        headers=H,
+    )
+    assert r.json()["context"] is None and backend.sharelinks[-1][1] == "spotify:track:BBBBBBBBBB"
+
+
+def test_spotify_failure_gives_hint(env):
+    client, backend = env
+
+    def boom(*a, **k):
+        raise RuntimeError("UPnP Error 800")
+
+    backend.sharelink = boom
+    r = client.post(f"/groups/{WK}/spotify", json={"uri": "spotify:track:AAAAAAAAAA"}, headers=H)
+    assert r.status_code == 400 and "S1-app" in r.json()["error"]
+
+
+def test_upnp_not_now_is_friendly(env):
+    client, backend = env
+    from soco.exceptions import SoCoUPnPException
+
+    def nope():
+        raise SoCoUPnPException("Transition not available", "701", "<xml/>")
+
+    backend.household.speakers[WK].next = nope
+    r = client.post(f"/groups/{WK}/transport", json={"action": "next"}, headers=H)
+    assert r.status_code == 400 and "nu speelt" in r.json()["error"]

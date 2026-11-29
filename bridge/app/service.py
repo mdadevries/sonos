@@ -25,6 +25,15 @@ from .topology import (
 log = logging.getLogger("bridge.service")
 
 
+SPOTIFY_HINT = (
+    "Spotify kon niet op Sonos gezet worden. Check in de S1-app of Spotify gekoppeld is "
+    "(Instellingen → Diensten → Spotify)."
+)
+
+# UPnP-foutcodes die betekenen: dit kan niet bij wat er nu speelt
+UPNP_NOT_NOW = {"701", "711", "712", "714", "718"}
+
+
 class NotFound(Exception):
     pass
 
@@ -361,21 +370,58 @@ class SonosService:
         canonical = normalize_spotify_uri(uri)
         if not canonical:
             raise BadRequest("Ongeldige Spotify-link")
-        coord = self.coordinator(group_id)
-        if mode == "play":
-            coord.clear_queue()
-            self.backend.sharelink(coord, canonical)
-            coord.play_from_queue(0)
-        elif mode == "next":
-            pos = self._current_queue_index(coord)
-            position = (pos + 2) if pos is not None else 0
-            self.backend.sharelink(coord, canonical, position=position, as_next=True)
-        elif mode == "queue":
-            self.backend.sharelink(coord, canonical)
-        else:
+        if mode not in {"play", "queue", "next"}:
             raise BadRequest("Onbekende modus")
+        coord = self.coordinator(group_id)
+        try:
+            if mode == "play":
+                coord.clear_queue()
+                self.backend.sharelink(coord, canonical)
+                coord.play_from_queue(0)
+            elif mode == "next":
+                pos = self._current_queue_index(coord)
+                position = (pos + 2) if pos is not None else 0
+                self.backend.sharelink(coord, canonical, position=position, as_next=True)
+            else:
+                self.backend.sharelink(coord, canonical)
+        except (NotFound, BadRequest):
+            raise
+        except Exception as exc:
+            log.warning("Spotify op Sonos mislukt: %s", exc)
+            raise BadRequest(SPOTIFY_HINT) from exc
         self.invalidate()
         return {"ok": True, "uri": canonical}
+
+    def takeover(self, group_id: str, context_uri: str | None, track_uri: str, position_ms: int = 0) -> dict:
+        """Neem een Spotify Connect-sessie over in de Sonos-wachtrij (dan kun je hem aanpassen)."""
+        track = normalize_spotify_uri(track_uri)
+        if not track:
+            raise BadRequest("Ongeldig nummer")
+        context = normalize_spotify_uri(context_uri or "")
+        coord = self.coordinator(group_id)
+        try:
+            coord.clear_queue()
+            self.backend.sharelink(coord, context or track)
+            index = 0
+            if context:
+                for i, item in enumerate(coord.get_queue(max_items=1000)):
+                    res = item.resources[0].uri if getattr(item, "resources", None) else None
+                    if spotify_uri_from_sonos(res) == track:
+                        index = i
+                        break
+            coord.play_from_queue(index)
+            if position_ms > 3000:
+                try:
+                    coord.seek(ms_to_hms(position_ms))
+                except Exception as exc:  # noqa: BLE001
+                    log.debug("Doorspoelen na overnemen mislukt: %s", exc)
+        except (NotFound, BadRequest):
+            raise
+        except Exception as exc:
+            log.warning("Overnemen mislukt: %s", exc)
+            raise BadRequest(SPOTIFY_HINT) from exc
+        self.invalidate()
+        return {"ok": True, "index": index, "context": context}
 
     def _current_queue_index(self, coord) -> int | None:
         pos = str(coord.get_current_track_info().get("playlist_position", ""))

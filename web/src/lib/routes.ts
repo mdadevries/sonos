@@ -15,7 +15,7 @@ export const BRIDGE_RULES: Rule[] = [
   {
     method: "POST",
     pattern: new RegExp(
-      `^groups/${ID}/(volume|mute|transport|seek|playmode|spotify|sleep|favorite|radio|queue/(move|remove|play|clear))$`,
+      `^groups/${ID}/(volume|mute|transport|seek|playmode|spotify|takeover|sleep|favorite|radio|queue/(move|remove|play|clear))$`,
     ),
   },
   { method: "GET", pattern: new RegExp(`^groups/${ID}/queue$`) },

@@ -228,6 +228,29 @@ function CoverImage({ url, alt, size = 48, rounded = "rounded-md", className = "
   );
 }
 
+/** Zachte gloed van de hoes erachter. Ouder heeft `relative isolate` nodig. */
+export function Ambient({ src, className = "", clip = true }: { src: string | null | undefined; className?: string; clip?: boolean }) {
+  const url = artUrl(src);
+  if (!url) return null;
+  return (
+    <div aria-hidden="true" className={`pointer-events-none absolute -z-10 ${clip ? "overflow-hidden" : ""} ${className}`}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={url} alt="" className="h-full w-full scale-110 object-cover blur-3xl saturate-150" />
+    </div>
+  );
+}
+
+export function Bars({ playing, className = "" }: { playing: boolean; className?: string }) {
+  if (!playing) return <span className={`inline-block h-2 w-2 rounded-full bg-surface-2 ${className}`} aria-hidden="true" />;
+  return (
+    <span className={`bars ${className}`} role="img" aria-label="Speelt">
+      <span />
+      <span />
+      <span />
+    </span>
+  );
+}
+
 // ---------------------------------------------------------------- overige
 export function Spinner({ className = "" }: { className?: string }) {
   return (

@@ -7,7 +7,15 @@ import { formatDuration, formatSleep } from "@/lib/format";
 import type { RepeatMode } from "@/lib/types";
 
 import { type NowPlaying, useApp } from "./store";
-import { Cover, Icon, IconButton, Sheet, Slider } from "./ui";
+import { Ambient, Bars, Cover, Icon, IconButton, Sheet, Slider } from "./ui";
+
+const SOURCE_LABEL: Partial<Record<string, string>> = {
+  "spotify-connect": "Spotify Connect",
+  radio: "Radio",
+  "line-in": "Line-in",
+  tv: "Tv",
+  airplay: "AirPlay",
+};
 
 /** Positie die doortikt tussen twee polls door. */
 export function useLivePosition(now: NowPlaying | null): number | null {
@@ -198,17 +206,26 @@ export function OutputPicker({ open, onClose }: { open: boolean; onClose: () => 
 
 /** Grote weergave: hoes, titel, voortgang, bediening. */
 export function NowPlayingPanel({ onQueue }: { onQueue?: () => void }) {
-  const { now, targetGroup, go, run, toast } = useApp();
+  const { now, targetGroup, targetLabel, go, run, toast } = useApp();
   const sleep = formatSleep(targetGroup?.sleepTimerSeconds);
+  const source = targetGroup ? SOURCE_LABEL[targetGroup.playback.source] : now ? "Spotify" : undefined;
   return (
     <div className="mx-auto flex w-full max-w-md flex-col items-center">
-      <div className="w-full max-w-[min(100%,26rem)]">
-        <Cover src={now?.art} alt={now?.title ? `Hoes van ${now.title}` : "Geen hoes"} size="full" rounded="rounded-2xl" className="shadow-sm" />
+      <div className="relative isolate w-full max-w-[min(100%,26rem)]">
+        <Ambient src={now?.art} clip={false} className="inset-x-6 top-12 -bottom-2 opacity-50 dark:opacity-40" />
+        <Cover src={now?.art} alt={now?.title ? `Hoes van ${now.title}` : "Geen hoes"} size="full" rounded="rounded-2xl" className="shadow-xl shadow-black/10" />
       </div>
-      <div className="mt-6 w-full">
+      <div className="mt-7 w-full">
+        <p className="mb-1 flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-muted">
+          <Bars playing={now?.state === "playing"} />
+          <span className="truncate">
+            {targetLabel}
+            {source ? ` · ${source}` : ""}
+          </span>
+        </p>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="truncate text-xl font-semibold">{now?.title ?? "Er speelt niets"}</h2>
+            <h2 className="truncate text-2xl font-bold tracking-tight">{now?.title ?? "Er speelt niets"}</h2>
             <p className="truncate text-muted">{now?.subtitle ?? (now ? "" : "Kies iets bij Zoeken of Bibliotheek")}</p>
           </div>
           {now?.spotifyUri?.startsWith("spotify:track:") && (

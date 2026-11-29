@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { bridgeApi, spotifyApi } from "@/lib/client/api";
 import { artistNames, pickImage } from "@/lib/format";
-import type { QueueItem, SonosQueue, SpotifyTrack } from "@/lib/types";
+import type { QueueItem, SonosQueue, SpotifyPlayback, SpotifyTrack } from "@/lib/types";
 
 import { BridgeOnly } from "./Status";
 import { useApp } from "./store";
@@ -133,14 +133,23 @@ function SonosQueueList({ groupId }: { groupId: string }) {
   );
 }
 
-function SpotifyQueueList() {
-  const [data, setData] = useState<{ currently_playing: SpotifyTrack | null; queue: SpotifyTrack[] } | null>(null);
+type SpotifyQueue = { currently_playing: SpotifyTrack | null; queue: SpotifyTrack[] };
+
+function SpotifyQueueList({ sonosGroupId }: { sonosGroupId?: string }) {
+  const { run, mode, targetGroup } = useApp();
+  const [data, setData] = useState<SpotifyQueue | null>(null);
+  const [player, setPlayer] = useState<SpotifyPlayback | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
   useEffect(() => {
-    const load = () =>
-      spotifyApi
-        .get<{ currently_playing: SpotifyTrack | null; queue: SpotifyTrack[] }>("me/player/queue")
-        .then(setData, (e: Error) => setError(e.message));
+    const load = () => {
+      spotifyApi.get<SpotifyQueue>("me/player/queue").then(setData, (e: Error) => setError(e.message));
+      spotifyApi.get<SpotifyPlayback | { ok: true }>("me/player").then(
+        (p) => setPlayer(p && "device" in p ? p : null),
+        () => setPlayer(null),
+      );
+    };
     const first = setTimeout(load, 0);
     const t = setInterval(load, 8000);
     return () => {
@@ -148,32 +157,98 @@ function SpotifyQueueList() {
       clearInterval(t);
     };
   }, []);
+
+  // Speelt deze Sonos-kamer via míjn Spotify? (de Sonos heet in Spotify zoals de kamer)
+  const mine =
+    !sonosGroupId ||
+    (!!player?.device?.name && !!targetGroup && targetGroup.name.toLowerCase().includes(player.device.name.toLowerCase()));
+
+  const takeover = async () => {
+    if (!sonosGroupId || !player?.item) return;
+    setBusy(true);
+    await run(
+      () =>
+        bridgeApi.post(`groups/${sonosGroupId}/takeover`, {
+          trackUri: player.item!.uri,
+          contextUri: player.context?.uri ?? null,
+          positionMs: player.progress_ms ?? 0,
+        }),
+      { success: "Overgenomen: je kunt de wachtrij nu aanpassen" },
+    );
+    setBusy(false);
+  };
+
   if (error) return <p className="rounded-2xl bg-surface p-4 text-sm">{error}</p>;
-  if (!data) return <div className="flex justify-center py-16"><Spinner /></div>;
-  if (!data.queue?.length) return <Empty icon="queue" title="Spotify-wachtrij is leeg" />;
+  if (!data || player === undefined) return <div className="flex justify-center py-16"><Spinner /></div>;
+
+  if (sonosGroupId && !mine) {
+    return (
+      <Empty icon="queue" title="Speelt via de Spotify van iemand anders">
+        Deze kamer speelt via Spotify Connect vanaf het account van een huisgenoot. Alleen die kan de Spotify-wachtrij zien. Je kunt wel pauzeren, overslaan en het volume regelen.
+      </Empty>
+    );
+  }
+
   return (
     <div>
-      <p className="mb-3 rounded-2xl bg-surface p-3 text-sm text-muted">
-        Dit is de wachtrij van Spotify zelf. Spotify staat alleen bekijken en toevoegen toe, geen verplaatsen of verwijderen. Speel je op een Sonos-kamer, dan kan dat wel.
-      </p>
-      <ol>
-        {data.queue.slice(0, 50).map((t, i) => (
-          <li key={`${t.id}-${i}`} className="flex items-center gap-3 rounded-xl px-2 py-1.5">
-            <Cover src={pickImage(t.album?.images, 64)} alt="" size={44} />
-            <span className="min-w-0">
-              <span className="block truncate text-[15px] font-medium">{t.name}</span>
-              <span className="block truncate text-sm text-muted">{artistNames(t.artists)}</span>
-            </span>
-          </li>
-        ))}
-      </ol>
+      {sonosGroupId ? (
+        <div className="mb-4 rounded-2xl bg-surface p-4 text-sm">
+          <p>
+            <span className="font-medium">Speelt via Spotify Connect.</span>{" "}
+            <span className="text-muted">Spotify laat deze wachtrij alleen bekijken.</span>
+          </p>
+          {mode === "bridge" && player?.item && (
+            <Button variant="primary" icon="queue" className="mt-3" disabled={busy} onClick={() => void takeover()}>
+              {busy ? <Spinner className="h-4 w-4" /> : "Overnemen naar Sonos-wachtrij"}
+            </Button>
+          )}
+          {mode === "bridge" && (
+            <p className="mt-2 text-xs text-muted">Daarna speelt hetzelfde verder, en kun je nummers verplaatsen en weghalen.</p>
+          )}
+        </div>
+      ) : (
+        <p className="mb-3 rounded-2xl bg-surface p-3 text-sm text-muted">
+          De wachtrij van Spotify zelf: alleen bekijken en toevoegen. Speel je op een Sonos-kamer, dan kun je ook verplaatsen en weghalen.
+        </p>
+      )}
+      {data.currently_playing && (
+        <>
+          <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-muted">Nu</p>
+          <SpotifyRow track={data.currently_playing} current />
+        </>
+      )}
+      {data.queue?.length ? (
+        <>
+          <p className="mb-1 mt-4 text-xs font-semibold uppercase tracking-wider text-muted">Hierna</p>
+          <ol>
+            {data.queue.slice(0, 50).map((t, i) => (
+              <SpotifyRow key={`${t.id}-${i}`} track={t} />
+            ))}
+          </ol>
+        </>
+      ) : (
+        <p className="mt-4 text-sm text-muted">Er staat niets meer in de Spotify-wachtrij.</p>
+      )}
     </div>
+  );
+}
+
+function SpotifyRow({ track, current }: { track: SpotifyTrack; current?: boolean }) {
+  return (
+    <li className="flex list-none items-center gap-3 rounded-xl px-2 py-1.5">
+      <Cover src={pickImage(track.album?.images, 64)} alt="" size={44} />
+      <span className="min-w-0">
+        <span className={`block truncate text-[15px] ${current ? "font-semibold text-accent" : "font-medium"}`}>{track.name}</span>
+        <span className="block truncate text-sm text-muted">{artistNames(track.artists)}</span>
+      </span>
+    </li>
   );
 }
 
 export function QueueView() {
   const { targetGroup, target, mode } = useApp();
   if (targetGroup && mode === "cloud") return <BridgeOnly what="De Sonos-wachtrij">{null}</BridgeOnly>;
+  if (targetGroup?.playback.source === "spotify-connect") return <SpotifyQueueList sonosGroupId={targetGroup.id} />;
   if (targetGroup) return <SonosQueueList groupId={targetGroup.id} />;
   if (target?.kind === "spotify") return <SpotifyQueueList />;
   return <Empty icon="queue" title="Kies eerst waar je afspeelt" />;
