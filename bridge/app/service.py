@@ -72,27 +72,51 @@ class SonosService:
         self._state: dict | None = None
         self._state_at = 0.0
         self._lock = threading.RLock()
+        self._discovering = threading.Lock()
         self._favorites: list[dict] = []
         self._favorites_at = 0.0
 
     # ------------------------------------------------------------------ basis
-    def refresh(self, force: bool = False) -> None:
-        with self._lock:
-            if not force and self._speakers and time.monotonic() - self._last_discovery < self.discovery_interval:
-                return
+    def refresh(self, force: bool = False, clear_if_empty: bool = False) -> None:
+        """Speakers opnieuw zoeken. Zoeken gebeurt buiten het slot, zodat bediening niet hapert."""
+        if not force and self._speakers and time.monotonic() - self._last_discovery < self.discovery_interval:
+            return
+        if not self._discovering.acquire(blocking=False):
+            return  # er loopt al een zoekronde
+        try:
             found = self.backend.discover()
+        finally:
+            self._discovering.release()
+        with self._lock:
             self._last_discovery = time.monotonic()
             if found:
                 self._speakers = {s.uid: s for s in found}
-            elif force:
+                self._state = None
+            elif clear_if_empty:
                 self._speakers = {}
+
+    def start_background_discovery(self) -> threading.Thread:
+        """Zoek elke minuut op de achtergrond, in plaats van tijdens een verzoek."""
+
+        def loop() -> None:
+            while True:
+                try:
+                    self.refresh(force=True)
+                except Exception as exc:  # noqa: BLE001
+                    log.warning("Zoeken naar speakers mislukt: %s", exc)
+                time.sleep(self.discovery_interval)
+
+        thread = threading.Thread(target=loop, daemon=True, name="discovery")
+        thread.start()
+        return thread
 
     def invalidate(self) -> None:
         with self._lock:
             self._state = None
 
     def _all(self) -> list:
-        self.refresh()
+        if not self._speakers:
+            self.refresh(force=True)  # alleen de allereerste keer wachten
         return list(self._speakers.values())
 
     def _visible(self) -> list:
@@ -106,7 +130,7 @@ class SonosService:
         return out
 
     def speaker(self, uid: str):
-        self.refresh()
+        self._all()
         s = self._speakers.get(uid)
         if s is None:
             self.refresh(force=True)
@@ -197,10 +221,12 @@ class SonosService:
                     key=lambda n, c=g["name"]: (n != c, n.lower()),
                 )
                 g["name"] = names[0] if len(names) == 1 else " + ".join(names)
-            speakers.sort(key=lambda x: x["name"].lower())
+            # S1 bovenaan (de vaste speakers in huis), daarna op naam
+            speakers.sort(key=lambda x: (x.get("system") != "S1", x["name"].lower()))
+            system_of = {sp["id"]: sp.get("system") for sp in speakers}
             self._state = {
                 "speakers": speakers,
-                "groups": sorted(groups.values(), key=lambda g: g["name"].lower()),
+                "groups": sorted(groups.values(), key=lambda g: (system_of.get(g["id"]) != "S1", g["name"].lower())),
                 "updatedAt": time.time(),
             }
             self._state_at = time.monotonic()

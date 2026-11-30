@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import threading
 import urllib.request
 from contextlib import asynccontextmanager
 from typing import Literal
@@ -134,7 +133,7 @@ def create_app(settings: Settings | None = None, service: SonosService | None = 
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
-        threading.Thread(target=lambda: service.refresh(force=True), daemon=True).start()
+        service.start_background_discovery()
         yield
 
     app = FastAPI(title="Sonos Bridge", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)

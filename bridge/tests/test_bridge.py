@@ -419,3 +419,34 @@ def test_upnp_not_now_is_friendly(env):
     backend.household.speakers[WK].next = nope
     r = client.post(f"/groups/{WK}/transport", json={"action": "next"}, headers=H)
     assert r.status_code == 400 and "nu speelt" in r.json()["error"]
+
+
+def test_known_speakers_file(tmp_path):
+    from app.backend import load_known, save_known
+
+    f = str(tmp_path / "known.json")
+    assert load_known(f) == []
+    save_known(["10.0.0.2", "10.0.0.3"], f)
+    save_known(["10.0.0.4", "10.0.0.2"], f)  # nieuwste eerst, oude blijven bewaard
+    assert load_known(f) == ["10.0.0.4", "10.0.0.2", "10.0.0.3"]
+    (tmp_path / "kapot.json").write_text("{niet json")
+    assert load_known(str(tmp_path / "kapot.json")) == []
+
+
+def test_speakers_stay_when_a_discovery_round_misses_them():
+    backend = FakeBackend(demo_household())
+    service = SonosService(backend, cache_seconds=0)
+    service.refresh(force=True)
+    assert len(service.state()["speakers"]) == 3
+    backend.discover = lambda: []  # trage ronde: niets gevonden
+    service.refresh(force=True)
+    assert len(service.state()["speakers"]) == 3
+    service.refresh(force=True, clear_if_empty=True)
+    assert service._speakers == {}
+
+
+def test_s1_rooms_come_first():
+    service = SonosService(FakeBackend(_mixed()), cache_seconds=0)
+    state = service.state()
+    assert state["speakers"][0]["name"] == "Binnen Rechts"
+    assert state["groups"][0]["name"] == "Binnen Rechts"

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { bridgeApi } from "@/lib/client/api";
 import type { Group, Speaker } from "@/lib/types";
 
+import { PinnedRow } from "./Rows";
 import { useApp } from "./store";
 import { BridgeOffline, BridgeOnly, ModeNote } from "./Status";
 import { Bars, Button, Cover, Icon, IconButton, SectionTitle, Slider, Spinner } from "./ui";
@@ -233,6 +234,7 @@ export function RoomsView() {
   return (
     <div>
       <ModeNote />
+      <PinnedRow title="Snel afspelen" />
       <div className="mb-4 flex flex-wrap gap-2">
         <Button icon="group" disabled={groups.length <= 1 || busy === "all"} onClick={() =>
             act("all", () => bridgeApi.post("groups/all", targetGroup ? { coordinatorId: targetGroup.id } : {}), "Alles speelt samen")

@@ -6,7 +6,7 @@ import { bridgeApi, spotifyApi } from "@/lib/client/api";
 import { artistNames, pickImage } from "@/lib/format";
 import type { Favorite, RadioStation, SpotifyAlbum, SpotifyArtist, SpotifyPlaylist, SpotifyTrack } from "@/lib/types";
 
-import { TrackRow, Tile } from "./Rows";
+import { PinButton, PinnedRow, TrackRow, Tile } from "./Rows";
 import { BridgeOnly } from "./Status";
 import { Grid } from "./Search";
 import { useApp, type View } from "./store";
@@ -64,10 +64,15 @@ function ErrorBox({ error, retry }: { error: Error; retry: () => void }) {
   );
 }
 
+type Who = "all" | "mine" | "followed";
+let lastWho: Who = "all";
+
 function Playlists() {
-  const { go } = useApp();
+  const { go, user } = useApp();
   const [items, setItems] = useState<SpotifyPlaylist[]>([]);
   const [next, setNext] = useState<string | null>(null);
+  const [q, setQ] = useState("");
+  const [who, setWho] = useState<Who>(lastWho);
   const { error, loading, reload } = useLoad(async () => {
     const data = await spotifyApi.get<Paging<SpotifyPlaylist>>("me/playlists?limit=50");
     setItems(data.items.filter(Boolean));
@@ -84,16 +89,44 @@ function Playlists() {
   if (loading && !items.length) return <Loading />;
   if (error) return <ErrorBox error={error} retry={reload} />;
   if (!items.length) return <Empty title="Nog geen playlists" />;
+  const needle = q.trim().toLowerCase();
+  const shown = items.filter((p) => {
+    if (who === "mine" && p.owner?.id !== user.id) return false;
+    if (who === "followed" && p.owner?.id === user.id) return false;
+    return !needle || p.name.toLowerCase().includes(needle);
+  });
   return (
     <>
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
+        <label className="flex min-h-11 flex-1 items-center gap-2 rounded-full bg-surface px-4 focus-within:ring-2 focus-within:ring-accent">
+          <Icon name="search" size={18} className="text-muted" />
+          <span className="sr-only">Zoek in je playlists</span>
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Zoek in je playlists" className="h-11 w-full bg-transparent text-sm outline-none placeholder:text-muted focus-visible:outline-none" />
+        </label>
+        <Segmented
+          label="Welke playlists"
+          value={who}
+          onChange={(v) => {
+            lastWho = v;
+            setWho(v);
+          }}
+          options={[
+            { value: "all", label: "Alles" },
+            { value: "mine", label: "Van mij" },
+            { value: "followed", label: "Gevolgd" },
+          ]}
+        />
+      </div>
+      {!shown.length && <Empty title="Geen playlists gevonden">Probeer een ander woord of filter.</Empty>}
       <Grid>
-        {items.map((p) => (
+        {shown.map((p) => (
           <Tile
             key={p.id}
             title={p.name}
             subtitle={`${p.items?.total ?? p.tracks?.total ?? 0} nummers`}
             image={pickImage(p.images)}
             playUri={p.uri}
+            pin={{ uri: p.uri, id: p.id, kind: "playlist", name: p.name, image: pickImage(p.images), subtitle: p.owner?.id === user.id ? "Van mij" : p.owner?.display_name }}
             onOpen={() => go({ name: "detail", kind: "playlist", id: p.id, title: p.name, uri: p.uri })}
           />
         ))}
@@ -253,6 +286,7 @@ export function LibraryView() {
   const [tab, setTab] = useState<Tab>(lastTab);
   return (
     <div>
+      <PinnedRow hint />
       <div className="mb-5">
         <Segmented
           label="Bibliotheek"
@@ -367,13 +401,17 @@ export function DetailPage({ view }: { view: DetailView }) {
               <h1 className="mt-1 text-2xl font-bold sm:text-3xl">{data.title}</h1>
               <p className="mt-1 text-muted">{data.subtitle}</p>
               {view.kind !== "artist" && (
-                <div className="mt-4 flex flex-wrap gap-2">
+                <div className="mt-4 flex flex-wrap items-center gap-2">
                   <Button variant="primary" icon="play" onClick={() => void play({ uri: view.uri })}>
                     Afspelen
                   </Button>
                   <Button icon="queue" onClick={() => void play({ uri: view.uri, mode: "queue" })}>
                     In wachtrij
                   </Button>
+                  <PinButton
+                    pin={{ uri: view.uri, id: view.id, kind: view.kind as "playlist" | "album", name: data.title, image: data.image, subtitle: view.kind === "album" ? data.subtitle.split(" · ")[0] : undefined }}
+                    className="!h-11 !w-11 !bg-surface !shadow-none"
+                  />
                 </div>
               )}
             </div>
@@ -395,6 +433,7 @@ export function DetailPage({ view }: { view: DetailView }) {
                   subtitle={a.release_date?.slice(0, 4)}
                   image={pickImage(a.images)}
                   playUri={a.uri}
+                  pin={{ uri: a.uri, id: a.id, kind: "album", name: a.name, image: pickImage(a.images), subtitle: data.title }}
                   onOpen={() => go({ name: "detail", kind: "album", id: a.id, title: a.name, uri: a.uri })}
                 />
               ))}

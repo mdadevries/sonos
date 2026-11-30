@@ -6,7 +6,7 @@ import { spotifyApi } from "@/lib/client/api";
 import { artistNames, pickImage } from "@/lib/format";
 import type { SpotifyAlbum, SpotifyArtist, SpotifyPlaylist, SpotifyTrack } from "@/lib/types";
 
-import { TrackRow, Tile } from "./Rows";
+import { PinnedRow, TrackRow, Tile } from "./Rows";
 import { useApp } from "./store";
 import { Button, Empty, Icon, SectionTitle, Segmented, Spinner } from "./ui";
 
@@ -135,6 +135,7 @@ export function SearchView() {
       )}
 
       {error && <p className="rounded-2xl bg-surface p-4 text-sm">{error}</p>}
+      {!q && !link && <PinnedRow />}
       {!q && !link && (
         <Empty icon="search" title="Zoek op Spotify">
           Spotify geeft maximaal 10 resultaten per soort. Wees dus specifiek, of plak een link uit de Spotify-app.
@@ -173,6 +174,7 @@ export function SearchView() {
                 subtitle={artistNames(a.artists)}
                 image={pickImage(a.images)}
                 playUri={a.uri}
+                pin={{ uri: a.uri, id: a.id, kind: "album", name: a.name, image: pickImage(a.images), subtitle: artistNames(a.artists) }}
                 onOpen={() => go({ name: "detail", kind: "album", id: a.id, title: a.name, uri: a.uri })}
               />
             ))}
@@ -190,6 +192,7 @@ export function SearchView() {
                 subtitle={p.owner?.display_name ?? ""}
                 image={pickImage(p.images)}
                 playUri={p.uri}
+                pin={{ uri: p.uri, id: p.id, kind: "playlist", name: p.name, image: pickImage(p.images), subtitle: p.owner?.display_name }}
                 onOpen={() => go({ name: "detail", kind: "playlist", id: p.id, title: p.name, uri: p.uri })}
               />
             ))}

@@ -7,12 +7,40 @@ import json
 import logging
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 import soco
+import soco.config
 from soco.alarms import Alarm, Alarms
 from soco.plugins.sharelink import ShareLinkPlugin
 
 log = logging.getLogger("bridge.backend")
+
+
+KNOWN_FILE = ".known_speakers.json"
+MAX_KNOWN = 16
+
+
+def load_known(path: str = KNOWN_FILE) -> list[str]:
+    """IP's van speakers die we eerder vonden (zodat een trage S1 niet 'verdwijnt')."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+        return [ip for ip in data.get("ips", []) if isinstance(ip, str)][:MAX_KNOWN]
+    except (OSError, ValueError):
+        return []
+
+
+def save_known(ips: list[str], path: str = KNOWN_FILE) -> None:
+    merged: list[str] = []
+    for ip in [*ips, *load_known(path)]:
+        if ip and ip not in merged:
+            merged.append(ip)
+    try:
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump({"ips": merged[:MAX_KNOWN]}, fh)
+    except OSError as exc:
+        log.warning("Kon bekende speakers niet opslaan: %s", exc)
 
 
 def expand_households(seeds: list) -> list:
@@ -39,34 +67,52 @@ def expand_households(seeds: list) -> list:
 
 
 class SoCoBackend:
-    def __init__(self, fallback_ips: list[str]):
+    def __init__(self, fallback_ips: list[str], known_file: str = KNOWN_FILE):
         self.fallback_ips = fallback_ips
+        self.known_file = known_file
+        # Standaard wacht SoCo 20 s op een speaker die niet antwoordt; dat is te lang.
+        soco.config.REQUEST_TIMEOUT = 6
 
     # ---------- discovery ----------
+    @staticmethod
+    def _probe(ips: list[str]) -> list:
+        """Vraag meerdere IP's tegelijk of er een Sonos achter zit."""
+
+        def one(ip: str):
+            try:
+                speaker = soco.SoCo(ip)
+                _ = speaker.uid
+                return speaker
+            except Exception as exc:  # noqa: BLE001
+                log.info("Geen Sonos op %s: %s", ip, exc)
+                return None
+
+        if not ips:
+            return []
+        with ThreadPoolExecutor(max_workers=min(8, len(ips))) as pool:
+            return [sp for sp in pool.map(one, ips) if sp is not None]
+
     def discover(self) -> list:
         """Alle speakers op het netwerk, ook als S1 en S2 allebei aanwezig zijn."""
         seeds: list = []
         try:
-            seeds = list(soco.discover(timeout=3, include_invisible=True) or [])
+            seeds = list(soco.discover(timeout=4, include_invisible=True) or [])
         except Exception as exc:  # noqa: BLE001
             log.warning("Multicast-discovery mislukt: %s", exc)
-        # Vaste IP's altijd meenemen: zo vind je ook een speaker die niet op multicast reageert.
-        known = {getattr(sp, "ip_address", None) for sp in seeds}
-        for ip in self.fallback_ips:
-            if ip in known:
-                continue
-            try:
-                speaker = soco.SoCo(ip)
-                _ = speaker.uid  # test of hij antwoordt
-                seeds.append(speaker)
-            except Exception as exc:  # noqa: BLE001
-                log.warning("Speaker %s reageert niet: %s", ip, exc)
+        # Vaste IP's en eerder gevonden speakers altijd meenemen: een oude S1-speaker
+        # reageert soms te traag op multicast en zou anders even 'verdwijnen'.
+        seen = {getattr(sp, "ip_address", None) for sp in seeds}
+        extra = [ip for ip in dict.fromkeys([*self.fallback_ips, *load_known(self.known_file)]) if ip not in seen]
+        seeds += self._probe(extra)
         if not seeds and not self.fallback_ips:
             try:
                 seeds = list(soco.discover(timeout=5, include_invisible=True, allow_network_scan=True) or [])
             except Exception as exc:  # noqa: BLE001
                 log.warning("Netwerkscan mislukt: %s", exc)
-        return expand_households(seeds)
+        zones = expand_households(seeds)
+        if zones:
+            save_known([z.ip_address for z in zones if getattr(z, "ip_address", None)], self.known_file)
+        return zones
 
     def zone_xml(self, speaker) -> str:
         return speaker.zoneGroupTopology.GetZoneGroupState()["ZoneGroupState"]

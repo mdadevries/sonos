@@ -197,3 +197,19 @@ describe("mock-bridge", () => {
     expect((call("GET", "alarms").data as { items: unknown[] }).items).toHaveLength(0);
   });
 });
+
+describe("vastzetten", () => {
+  it("zet aan, uit en houdt de nieuwste vooraan", async () => {
+    const { togglePin } = await import("@/lib/client/pins");
+    type Pin = Parameters<typeof togglePin>[1];
+    const a: Pin = { uri: "spotify:playlist:a", id: "a", kind: "playlist", name: "A", image: null };
+    const b: Pin = { uri: "spotify:album:b", id: "b", kind: "album", name: "B", image: null };
+    let pins = togglePin([], a);
+    pins = togglePin(pins, b);
+    expect(pins.map((p) => p.id)).toEqual(["b", "a"]);
+    pins = togglePin(pins, a);
+    expect(pins.map((p) => p.id)).toEqual(["b"]);
+    const many: Pin[] = Array.from({ length: 30 }, (_, i) => ({ ...a, uri: `u${i}`, id: `${i}` }));
+    expect(many.reduce<Pin[]>((acc, p) => togglePin(acc, p), [])).toHaveLength(24);
+  });
+});
